@@ -7,3 +7,12 @@ _claim="${PR_CLAIM_DIR:-$HOME/.config/rein/programs/npm/node_modules/pr-claim}/s
 }
 source "$_claim/pr-ref.sh"
 source "$_claim/gh-retry.sh"
+# pr-claim passes a failed call's gh error text on as it is: add the run code.
+eval "_claim_$(declare -f gh_retry)"
+gh_retry() {
+  local rc=0
+  _claim_gh_retry "$@" || rc=$?
+  [[ $rc == 0 ]] ||
+    echo "gh_retry: gh $1 failed (exit $rc). The gh error is above. Run code: ${CLAUDE_CODE_SESSION_ID:-$(date -u +%Y%m%dT%H%M%SZ)}" >&2
+  return "$rc"
+}
