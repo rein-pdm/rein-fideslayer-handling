@@ -115,7 +115,7 @@ body="$(jq -nc --arg m "$method" --argjson p "$params" \
   fail 2 "the params argument is not valid JSON."
 send "$method" "$body" ${sess[@]+"${sess[@]}"}
 check "$method"
-out="$(sed 's/^data: //' "$tmp/reply" | { grep -v -e '^event:' -e '^$' -e '^:' -e '^id:' -e '^retry:' || true; })"
+out="$(sed 's/^data: *//' "$tmp/reply" | { grep -v -e '^event:' -e '^$' -e '^:' -e '^id:' -e '^retry:' || true; })"
 kind="$(printf '%s' "$out" | jq -rs 'if any(.[]; type == "object" and .error != null) then "error"
   elif any(.[]; type == "object" and has("result")) then "result" else "none" end' 2>/dev/null)" ||
   kind=none
