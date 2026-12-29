@@ -1,0 +1,46 @@
+interface Input {
+  /** The link of the pull request whose FidesLayer check is not green. */
+  pr: string;
+  /** The head sha the runs were planned for. */
+  head: string;
+  /** The planned run ids, split by spaces. */
+  runs: string;
+}
+
+/**
+ * Do the flows of the planned runs for real, submit the results and review
+ * the runs. Owner decision, 2026-12-05: the agent approves its own runs, but
+ * only on real evidence from the exact head. A moved head needs a fresh run.
+ */
+export default function finish_run({ pr, head, runs }: Input) {
+  return `Finish the FidesLayer runs of ${pr}: ${runs}, planned for the head
+  ${head} (HEAD). Set P to the program folder: readlink -f
+  ~/.config/rein/programs/npm/node_modules/fideslayer-handling.
+  Call the MCP only as bash "$P/scripts/lib/fideslayer-mcp.sh" tools/call
+  '{"name":"registry__<op>","arguments":{"workspace_id":..,"path":{..},
+  "body":{..}}}'. Output exit 3 means the token
+  expired: no_mcp true, reason it. Never print a token or the owner's email.
+  Any stop sets approved false and its reason. Go in order.
+  1. registry__get_run and registry__get_flow for each run. Do each flow step
+     for real against HEAD, never from memory, and keep real evidence per step.
+     Check out HEAD in a worktree. A web app: run it locally with the repo's
+     own setup script or README, plus the services it needs (FidesLayer web:
+     web head build, auth-service, registry develop, Keycloak 26.2.5,
+     Postgres), and sign in by password, no email code. Browser automation
+     never uses the HeadlessChrome user agent, since PostHog drops its events:
+     use --headless=new, --disable-blink-features=AutomationControlled and a
+     normal Chrome user agent.
+  2. Read the head: gh api repos/<owner>/<repo>/pulls/<number> --jq .head.sha.
+     It differs from HEAD: reason "head moved", and stop.
+  3. registry__submit_run_result per run: steps [{key, status passed or
+     failed or skipped, evidence [strings], note}], report, report_answers.
+     A 409 means no plan was saved: reason it.
+  4. Read the head again, as in step 2. Then registry__review_run per run with
+     decision "pass", and a note that names the run, only when every step
+     passed on real evidence. A failed step: decision "block", approved false.
+  5. Approved: post "🤖 FidesLayer act on <HEAD>: approved". Any other stop:
+     post "🤖 FidesLayer act on <HEAD>: blocked, <reason>", except for an
+     expired token or a failed MCP or network call: post nothing then.
+  Answer {"approved", "reason", "no_mcp", "no_flow"}. Approved is true only
+  when step 4 passed every run; reason is "approved" then. no_flow is false.`;
+}

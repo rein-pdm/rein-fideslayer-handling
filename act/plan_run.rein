@@ -1,0 +1,53 @@
+interface Input {
+  /** The link of the pull request whose FidesLayer check is not green. */
+  pr: string;
+  /** The only head sha to plan for, or "-" for the present head. */
+  head: string;
+}
+
+/**
+ * Create and plan the FidesLayer runs of a pull request that changes code.
+ * The registry needs this order: create, plan, execute; a plan saved after a
+ * result returns 409. fideslayer-route.sh already proved that the MCP can save
+ * a plan, so no run is created that cannot pass.
+ */
+export default function plan_run({ pr, head }: Input) {
+  return `Plan the FidesLayer run of ${pr}. You validate it yourself: ask
+  no one. Set P to the program folder: readlink -f
+  ~/.config/rein/programs/npm/node_modules/fideslayer-handling.
+  Call the MCP only as bash "$P/scripts/lib/fideslayer-mcp.sh" tools/call
+  '{"name":"registry__<op>","arguments":{"workspace_id":..,"path":{..},
+  "body":{..}}}'. Read a tool's input schema:
+  bash "$P/scripts/lib/fideslayer-mcp.sh" tools/list '{}' | jq '.result.tools[]
+  | select(.name == "registry__<op>")'. Never print a token. Go in order. Any
+  stop sets planned false and its reason and ends the step. Post "🤖 FidesLayer
+  act on <HEAD>: blocked, <reason>" so the head is acted on once, except for an
+  expired token (exit 3), a failed MCP call, a network error or "head moved":
+  those post nothing, so a later run tries again.
+  1. HEAD: gh api repos/<owner>/<repo>/pulls/<number> --jq .head.sha. The
+     repository id: gh api repos/<owner>/<repo> --jq .id. The changed files:
+     gh api --paginate repos/<owner>/<repo>/pulls/<number>/files --jq
+     '.[].filename'. HEAD not ${head}, and that is not -: "head moved".
+  2. bash "$P/scripts/fideslayer-system.sh" ${pr} (Bash timeout 600000).
+     state found: use its system_id and workspace_id. Else its reason, and
+     post nothing. Never create a System or link a repository yourself.
+  3. registry__list_flows, then registry__get_flow. A System holds flows of
+     many repositories: run and wait only for those of it whose name, tags
+     or instructions fit this repository. Group every changed file into an
+     area (kind code, dependencies, look_ui, email, build_deploy, config or
+     docs; a title; its files).
+  4. The gate reads the newest run of each flow. Read the runs of HEAD with
+     registry__list_runs. For each distinct covering flow, reuse a run with
+     no result, else registry__create_run_for_flow with flow_id and github
+     {repository_id (a string), repository "<owner>/<repo>", pr_number,
+     head_sha: HEAD}.
+  5. On each run: registry__set_run_plan with the same areas, each with its
+     flow_id. No result exists yet, so save it now.
+  6. An area no flow covers (agents build flows): registry__draft_plan_area_flow
+     with its area_id, then registry__accept_plan_area_flow. A docs area
+     with no fitting flow takes registry__record_plan_area_not_applicable. A
+     refusal: reason "person review required".
+  7. On each run: registry__execute_run with execution_target local_agent.
+  Answer {"planned", "reason", "head", "runs"}: head is HEAD, runs the run
+  ids split by spaces, reason "planned" when planned. A stop sets runs "-".`;
+}

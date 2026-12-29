@@ -1,0 +1,54 @@
+import { endRun } from "./early/end_run";
+import { plan_run } from "./act/plan_run";
+import { finish_run } from "./act/finish_run";
+
+interface Input {
+  /** The link of the pull request whose head gets its Run. */
+  pr: string;
+  /** The head sha that early_run.rein started the Run for. */
+  head: string;
+}
+
+interface Planned {
+  /** Were the runs created, planned and executed for the head? */
+  planned: boolean;
+  /** Why not, or "planned". */
+  reason: string;
+  /** The head sha the runs were planned for, or "-". */
+  head: string;
+  /** The run ids split by spaces, or "-". */
+  runs: string;
+}
+
+interface Acted {
+  /** Did the agent approve every FidesLayer run of this pull request head? */
+  approved: boolean;
+  /** Why it is blocked, or "approved". */
+  reason: string;
+  /** Was the FidesLayer token expired, so the MCP could not be called? */
+  no_mcp: boolean;
+  /** Did no FidesLayer flow fit the pull request? True only for that reason. */
+  no_flow: boolean;
+}
+
+/**
+ * The early FidesLayer Run, in its own session beside the review. early_run
+ * starts this file by its path, so it sits next to main.rein. It uses the same
+ * steps and approval rules as the merge part. It holds no claim, so it releases
+ * none. Its marker comment tells the merge part how the Run ended.
+ */
+@timeout(0)
+export default async function earlyFideslayer({ pr, head }: Input) {
+  /** The runs of the head, created, planned and executed. */
+  const planned: Planned = await request(plan_run(pr=pr, head=`-`));
+
+  if (!planned.planned) {
+    return endRun(pr=pr, head=head);
+  }
+
+  /** The runs of the head, done for real, submitted and reviewed. */
+  const acted: Acted = await request(finish_run(pr=pr, head=planned.head,
+    runs=planned.runs));
+
+  return endRun(pr=pr, head=head);
+}

@@ -1,0 +1,19 @@
+interface Input {
+  /** The link of the pull request whose FidesLayer check is not green. */
+  pr: string;
+}
+
+/**
+ * The guards before a record: the rule's switch, then the diff kind, which
+ * must be CI, docs or tests only, then the head, which must not have moved.
+ */
+export default function before_record({ pr }: Input) {
+  return `  3b. Call registry__get_not_applicable_setting for that workspace.
+     When it reads off: recorded false, switched_off true, reason "no flow
+     applies: the not-applicable setting is off". Stop.
+  3c. Run bash "$P/scripts/fideslayer-diff-kind.sh" ${pr}. Only na may
+     record. Else, or a failure: recorded false, switched_off false, reason
+     "a flow covers this change: run it". Stop.
+  3d. Read the head sha again. Not HEAD: recorded false, switched_off false,
+     reason "head moved". Stop.`;
+}

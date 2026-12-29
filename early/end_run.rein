@@ -1,0 +1,15 @@
+interface Input {
+  /** The link of the pull request whose early Run stopped. */
+  pr: string;
+  /** The head sha the Run was started for. */
+  head: string;
+}
+
+/** The early Run stopped: free a head that has no result, and end. */
+export default function endRun({ pr, head }: Input) {
+  return `Run the two lines below as one bash command.
+  P=$(readlink -f ~/.config/rein/programs/npm/node_modules/fideslayer-handling)
+  bash "$P/scripts/fideslayer-early.sh" end ${pr} ${head}
+  Then return: early FidesLayer Run of ${pr} ended. Release no claim: the
+  session that reviews the pull request holds it.`;
+}
