@@ -48,6 +48,10 @@ case "$*" in
   *registry__boom*) body=$(printf 'event: message\ndata: {"error":{"code":-1}}\n\n') ;;
   *) body= ;;
 esac
+# A reply for the call itself (not initialize or the notification), and a
+# transport failure.
+case "$*" in *'"id":2'*) [ -n "${FAKE_REPLY+x}" ] && body=$FAKE_REPLY ;; esac
+[ -n "${FAKE_CURL_RC:-}" ] && exit "$FAKE_CURL_RC"
 [ -n "$head_file" ] && echo "mcp-session-id: s1" >"$head_file"
 if [ -n "$out_file" ] && [ "$out_file" != /dev/null ]; then
   printf '%s' "$body" >"$out_file"
@@ -108,6 +112,39 @@ echo 'not json' >"$tmp/home/.claude-bad/.credentials.json"
 out=$(run FAKE_TOOLS="$BASE_TOOLS" bash scripts/lib/fideslayer-mcp.sh tools/list '{}'); rc=$?
 [ "$rc" = 0 ] && ok "a bad credentials file is skipped" || bad "bad creds" "rc=$rc"
 rm -rf "$tmp/home/.claude-bad"
+
+# Failures say why on stderr, with a run code.
+# fails <name> <rc> <stderr text> [VAR=value...]
+fails() {
+  n=$1 want=$2 text=$3
+  shift 3
+  run CLAUDE_CODE_SESSION_ID=run-1 "$@" bash scripts/lib/fideslayer-mcp.sh \
+    tools/list "${PARAMS:-{\}}" >"$tmp/out" 2>"$tmp/err"
+  rc=$?
+  [ "$rc" = "$want" ] && ok "$n exits $want" || bad "$n exits $want" "rc=$rc"
+  has "$n says why" "$text" "$(cat "$tmp/err")"
+  has "$n has a run code" 'Run code: run-1' "$(cat "$tmp/err")"
+}
+fails "an empty reply" 1 'reply is empty' FAKE_REPLY=
+fails "a non-JSON reply" 1 'oops' FAKE_REPLY=oops
+fails "a reply without a result" 1 'not a JSON-RPC response' FAKE_REPLY='{"id":2}'
+fails "a non-2xx call" 1 'tools/list failed (HTTP 500). Reply: event' FAKE_CODE_CALL=500 FAKE_TOOLS=x
+fails "a 403" 3 'HTTP 403' FAKE_CODE_CALL=403
+has "a 403 keeps the blocked line" 'blocked: FidesLayer token expired' "$(cat "$tmp/out")"
+fails "a transport failure" 1 'initialize: the request did not complete (curl exit 7)' FAKE_CURL_RC=7
+PARAMS=nope
+fails "invalid params" 2 'params argument is not valid JSON'
+PARAMS=
+rm -rf "$tmp"/home/.claude-*
+mkdir -p "$tmp/home/.claude-bad"
+echo 'tok-secret' >"$tmp/home/.claude-bad/.credentials.json"
+fails "only a corrupt credentials file" 1 '.claude-bad/.credentials.json'
+case "$(cat "$tmp/out" "$tmp/err")" in
+  *tok-secret*) bad "a corrupt file is never quoted" "content showed" ;;
+  *) ok "a corrupt file is never quoted" ;;
+esac
+rm -rf "$tmp/home/.claude-bad"
+cred new "$FUTURE" tok-new
 
 # Diff kind.
 kind() { run FAKE_FILES="$1" bash scripts/fideslayer-diff-kind.sh "$PR"; }
