@@ -263,4 +263,18 @@ has "the wanted head - means the present head" '"route":"run"' \
   "$(run FAKE_TOOLS="$PLAN_TOOLS" FAKE_FILES=src/a.ts FAKE_COMMENTS= \
     bash scripts/fideslayer-route.sh "$PR" -)"
 
+# Every failed gh_retry call ends with a run code.
+: >"$FAKE_POSTED"
+err=$(run CLAUDE_CODE_SESSION_ID=run-1 GH_RETRY_SLEEP=0 GH_RETRY_RATE_SLEEP=0 \
+  FAKE_POST_RC=1 FAKE_COMMENTS="$STARTED" \
+  bash scripts/fideslayer-early.sh end "$PR" "$HEAD" 2>&1 >/dev/null)
+has "a failed gh call has a run code" 'gh_retry: gh pr failed (exit 1). The gh error is above. Run code: run-1' "$err"
+
+# An empty credentials file is a read failure, not an expired token.
+rm -rf "$tmp"/home/.claude-*
+mkdir -p "$tmp/home/.claude-empty"
+: >"$tmp/home/.claude-empty/.credentials.json"
+run bash scripts/lib/fideslayer-mcp.sh tools/list '{}' >/dev/null 2>&1; rc=$?
+[ "$rc" = 1 ] && ok "an empty credentials file exits 1" || bad "empty creds" "rc=$rc"
+
 exit $fail
