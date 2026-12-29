@@ -6,7 +6,7 @@
 # agent approves it. Any API error exits nonzero with no stdout.
 set -euo pipefail
 
-source "$(dirname "${BASH_SOURCE[0]}")/lib/pr-ref.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/lib/pr-claim.sh" || exit 1
 if ! parse_pr_ref "${1:-}"; then
   echo "usage: fideslayer-validation.sh <pr-url | owner/repo#N>" >&2
   exit 2
