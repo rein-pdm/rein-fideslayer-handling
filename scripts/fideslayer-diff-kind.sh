@@ -5,7 +5,7 @@
 # else. Exit nonzero with no stdout when the file list cannot be read or is empty.
 set -euo pipefail
 
-source "$(dirname "${BASH_SOURCE[0]}")/lib/pr-ref.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/lib/pr-claim.sh" || exit 1
 if ! parse_pr_ref "${1:-}"; then
   echo "usage: fideslayer-diff-kind.sh <pr-url | owner/repo#N>" >&2
   exit 2

@@ -16,7 +16,7 @@
 # send_repository_id is true when the MCP takes repository_id in a verdict.
 set -uo pipefail
 D="$(dirname "${BASH_SOURCE[0]}")"
-source "$D/lib/pr-ref.sh"
+source "$D/lib/pr-claim.sh" || exit 1
 if ! parse_pr_ref "${1:-}"; then
   echo "usage: fideslayer-system.sh <pr-url | owner/repo#N>" >&2
   exit 2

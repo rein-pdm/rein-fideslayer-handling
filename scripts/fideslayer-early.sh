@@ -13,8 +13,7 @@
 set -uo pipefail
 
 D="$(dirname "${BASH_SOURCE[0]}")"
-source "$D/lib/pr-ref.sh"
-source "$D/lib/gh-retry.sh"
+source "$D/lib/pr-claim.sh" || exit 1
 mode=start
 if [[ "${1:-}" == end ]]; then mode=end; shift; fi
 if ! parse_pr_ref "${1:-}" ||
@@ -66,6 +65,6 @@ route="$(bash "$D/fideslayer-route.sh" "$1")" ||
   say false "$(jq -r .reason <<<"$route")"
 
 gh_retry pr comment "$pr_url" --body \
-  "🤖 FidesLayer act on $head_sha: started $(sh "$D/lib/iso-time.sh" ago 0)" >/dev/null ||
+  "🤖 FidesLayer act on $head_sha: started $(date -u +%Y-%m-%dT%H:%M:%SZ)" >/dev/null ||
   say false "the started marker could not be posted"
 say true "the Run starts beside the review"

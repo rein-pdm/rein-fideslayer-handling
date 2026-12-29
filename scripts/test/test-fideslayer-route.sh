@@ -58,6 +58,8 @@ EOF2
 chmod +x "$tmp/bin/gh" "$tmp/bin/curl"
 PR=owner/repo#1
 export FIDESLAYER_HOME="$tmp/home"
+# pr-claim's post queue keeps its state here, not in the real /tmp files.
+export REIN_GH_POST_TEST=1 REIN_GH_POST_TEST_DIR="$tmp" GAP=0
 export FAKE_CURL_LOG="$tmp/curl.log"
 BASE_TOOLS='{"result":{"tools":[{"name":"registry__list_flows"}]}}'
 PLAN_TOOLS='{"result":{"tools":[{"name":"registry__set_run_plan"}]}}'
@@ -153,8 +155,8 @@ has "a marker of an older head does not count" '"route":"run"' \
   "$(route "$PLAN_TOOLS" 'src/a.ts' '🤖 FidesLayer act on 0000: blocked, x')"
 
 # The early Run beside the review (#818): one Run per head, on a marker.
-NOW_ISO=$(sh scripts/lib/iso-time.sh ago 60)
-OLD_ISO=$(sh scripts/lib/iso-time.sh ago 7300)
+NOW_ISO=$(jq -rn 'now - 60 | floor | todateiso8601')
+OLD_ISO=$(jq -rn 'now - 7300 | floor | todateiso8601')
 STARTED="🤖 FidesLayer act on $HEAD: started $NOW_ISO"
 r=$(route "$PLAN_TOOLS" 'src/a.ts' "$STARTED")
 has "a Run in progress blocks a second one at the merge" '"route":"blocked"' "$r"

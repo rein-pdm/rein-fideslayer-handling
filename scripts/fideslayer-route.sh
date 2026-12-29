@@ -16,7 +16,7 @@
 set -uo pipefail
 
 D="$(dirname "${BASH_SOURCE[0]}")"
-source "$D/lib/pr-ref.sh"
+source "$D/lib/pr-claim.sh" || exit 1
 if ! parse_pr_ref "${1:-}"; then
   echo "usage: fideslayer-route.sh <pr-url | owner/repo#N> [head]" >&2
   exit 2
@@ -45,7 +45,7 @@ if [[ "$mark" == *": blocked, "* ]]; then
 elif [[ "$mark" == *": started "* ]]; then
   # The early Run beside the review (fideslayer-early.sh). After 2 hours with no
   # result its session is dead, so the route goes on.
-  since="$(sh "$D/lib/iso-time.sh" epoch "${mark##*: started }" 2>/dev/null)" || since=0
+  since="$(jq -rn --arg t "${mark##*: started }" '$t | fromdateiso8601' 2>/dev/null)" || since=0
   if (( $(date +%s) - since < 7200 )); then
     say blocked "the early FidesLayer Run of this head is still in progress; run pr-handling again when it ends"
     exit 0
