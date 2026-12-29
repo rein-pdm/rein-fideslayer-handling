@@ -1,3 +1,4 @@
+import { ask_from_fork } from "./from_fork";
 import { endRun } from "./early/end_run";
 import { plan_run } from "./act/plan_run";
 import { finish_run } from "./act/finish_run";
@@ -39,6 +40,13 @@ interface Acted {
  */
 @timeout(0)
 export default async function earlyFideslayer({ pr, head }: Input) {
+  /** Is the head of ${pr} in a fork? Answer true when unsure. */
+  const from_fork: boolean = await request(ask_from_fork(pr=pr));
+
+  if (from_fork) {
+    return endRun(pr=pr, head=head);
+  }
+
   /** The runs of the head, created, planned and executed. */
   const planned: Planned = await request(plan_run(pr=pr, head=`-`));
 
