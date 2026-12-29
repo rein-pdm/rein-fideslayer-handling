@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# usage: fideslayer-diff-kind.sh <pr-url | owner/repo#N>
+# Print "na" when every changed file is a CI workflow, a doc or a test: no
+# FidesLayer flow needs a run for it. Print "code" when any file is something
+# else. Exit nonzero with no stdout when the file list cannot be read or is empty.
+set -euo pipefail
+
+source "$(dirname "${BASH_SOURCE[0]}")/lib/pr-ref.sh"
+if ! parse_pr_ref "${1:-}"; then
+  echo "usage: fideslayer-diff-kind.sh <pr-url | owner/repo#N>" >&2
+  exit 2
+fi
+
+files="$(gh api --paginate "repos/$owner/$repo/pulls/$number/files" \
+  --jq '.[].filename')"
+if [[ -z "$files" ]]; then
+  echo "no changed files" >&2
+  exit 1
+fi
+
+# Markdown that an agent reads as behavior (a skill, a prompt) is code.
+behavior="$(printf '%s\n' "$files" | grep -E \
+  -e '(^|/)(SKILL|CLAUDE|AGENTS)\.md$' -e '^\.claude/' -e '(^|/)prompts?/' ||
+  true)"
+# One path per line. A line that matches no pattern below is code.
+other="$(printf '%s\n' "$files" | grep -Ev \
+  -e '^\.github/(workflows|ISSUE_TEMPLATE)/' \
+  -e '^\.github/[A-Za-z_]+\.md$' \
+  -e '\.(md|mdx|rst)$' \
+  -e '^docs?/.*\.(md|mdx|rst|png|jpe?g|gif|svg)$' \
+  -e '^(LICENSE[A-Za-z.-]*|CODEOWNERS|\.github/CODEOWNERS)$' \
+  -e '(^|/)(tests?|__tests__|spec|e2e)/' \
+  -e '\.(test|spec)\.[A-Za-z]+$' \
+  -e '(^|/)test-[^/]*\.sh$' || true)"
+other="$behavior$other"
+
+if [[ -z "$other" ]]; then
+  echo na
+else
+  echo code
+fi

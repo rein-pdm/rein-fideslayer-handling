@@ -1,0 +1,51 @@
+interface Input {
+  /** The link of the pull request whose FidesLayer check is not green. */
+  pr: string;
+  /** The head sha that gets the record, or "-" for the present head. */
+  head: string;
+  /** The text of the validation check: why the check is not green. */
+  text: string;
+  /** The guards before the record, from before_record.rein. */
+  before: string;
+}
+
+/**
+ * No FidesLayer flow fits the pull request. Record it as not applicable, then
+ * read the check again. The merge goes on only when the check is green (issue
+ * #561). A switch that is off is the owner rule's case. Only a CI, docs or
+ * tests change records (scripts/fideslayer-diff-kind.sh decides it).
+ */
+export default function not_applicable({ pr, head, text, before }: Input) {
+  return `No FidesLayer flow applies to ${pr}. The check is not green: ${text}.
+  Go in order. Stop at the first failure. Set P to the folder: readlink -f
+  ~/.config/rein/programs/npm/node_modules/fideslayer-handling.
+  Call the MCP only as bash "$P/scripts/lib/fideslayer-mcp.sh" tools/call
+  '{"name":"registry__<op>","arguments":{"workspace_id":..,"path":{..},
+  "body":{..}}}'. Never print a token. Exit 3 means the token expired:
+  recorded false, switched_off false, reason it.
+  1. Read the head sha: gh api repos/<owner>/<repo>/pulls/<number> --jq
+     .head.sha. Call it HEAD. Read the numeric repository id: gh api
+     repos/<owner>/<repo> --jq .id. HEAD not ${head}, and that is not -:
+     recorded false, switched_off false, reason "head moved". Stop.
+  2. Find the System: bash "$P/scripts/fideslayer-system.sh" ${pr} (Bash
+     timeout 600000). state found: use its system_id and workspace_id. Else:
+     recorded false, switched_off false, reason "no flow applies: <its reason>".
+     Never create a System or link a repository yourself. Stop.
+  3. The tool says: only after list_flows shows no flow fits. Call
+     registry__list_flows for that workspace. A System holds flows of many
+     repositories: a flow counts only when it is of this System and its name,
+     tags or instructions fit this repository. Such a flow covering CI
+     workflows, docs or tests: recorded false, switched_off false, reason "a
+     flow covers this change: run it". Stop.
+${before}
+  4. Call registry__record_not_applicable with path.system_id, workspace_id,
+     and body {pr_number, head_sha: HEAD, reason: "no FidesLayer flow applies
+     to this pull request"}. When step 2 answered send_repository_id true,
+     add repository_id (a string) to the body. A failed call: recorded false,
+     switched_off false, reason "no flow applies: the record failed". Stop.
+  5. Read the check once: bash "$P/scripts/fideslayer-validation.sh" ${pr}.
+     Green: recorded true, reason "recorded not applicable". Else: recorded
+     false, reason "no flow applies: the check is not green after the record".
+  Answer {"recorded", "switched_off", "reason"}. Switched_off is false unless
+  step 3 read off.`;
+}

@@ -1,0 +1,48 @@
+import { ask_from_fork } from "./from_fork";
+import { act } from "./act";
+import { not_applicable } from "./not_applicable";
+import { before_record } from "./before_record";
+import { stopped } from "./act/stopped";
+
+interface Input {
+  /** The link of the pull request. */
+  pr: string;
+  /** The head sha that gets the run, or "-" for the present head. */
+  head: string;
+  /** "act" runs the FidesLayer run; "not applicable" records it. */
+  step: "act" | "not applicable";
+  /** The text of the validation check for "not applicable"; "-" for "act". */
+  text: string;
+}
+
+/**
+ * Handle the FidesLayer run of a pull request head, never on fork code. The
+ * result of "act" is act/result.struct.rein: approved; no_flow (no flow fits,
+ * see not_applicable.rein); no_mcp (the token expired during the run); else
+ * blocked, and reason says why (an expired token before the run is told there
+ * too). The result of "not applicable" is recorded, switched_off and reason.
+ */
+@timeout(0)
+export default async function fideslayerHandling(
+  { pr, head, step, text }: Input) {
+  /** Is the head of ${pr} in a fork? Answer true when unsure. */
+  const from_fork: boolean = await request(ask_from_fork(pr=pr));
+
+  if (from_fork && step === "act") {
+    return stopped(
+      reason=`the head is from a fork: no agent runs its code`,
+      no_flow="false");
+  }
+
+  if (from_fork) {
+    return `Answer recorded false, switched_off false, and reason exactly
+  this line: the head is from a fork: no agent runs its code`;
+  }
+
+  if (step === "not applicable") {
+    return not_applicable(pr=pr, head=head, text=text,
+      before=before_record(pr=pr));
+  }
+
+  return act(pr=pr, head=head);
+}
