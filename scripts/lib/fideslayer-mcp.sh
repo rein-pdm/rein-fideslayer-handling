@@ -54,8 +54,9 @@ for f in "${FIDESLAYER_HOME:-$HOME}"/.claude*/.credentials.json; do
     best="${line#*$'\t'}"
   fi
 done
-if [[ -z "$best" && -n "$broken" ]]; then
-  fail 1 "no token found, and these credentials files could not be read or parsed:$broken."
+# A broken file can hold the only live token, so it is not "expired".
+if [[ -n "$broken" ]] && ((best_exp <= now_ms)); then
+  fail 1 "no unexpired token found, and these credentials files could not be read or parsed:$broken."
 fi
 if [[ -z "$best" ]] || ((best_exp <= now_ms)); then
   echo "$expired"
@@ -114,7 +115,7 @@ body="$(jq -nc --arg m "$method" --argjson p "$params" \
   fail 2 "the params argument is not valid JSON."
 send "$method" "$body" ${sess[@]+"${sess[@]}"}
 check "$method"
-out="$(sed 's/^data: //' "$tmp/reply" | { grep -v -e '^event:' -e '^$' || true; })"
+out="$(sed 's/^data: //' "$tmp/reply" | { grep -v -e '^event:' -e '^$' -e '^:' -e '^id:' -e '^retry:' || true; })"
 kind="$(printf '%s' "$out" | jq -rs 'if any(.[]; type == "object" and .error != null) then "error"
   elif any(.[]; type == "object" and has("result")) then "result" else "none" end' 2>/dev/null)" ||
   kind=none
