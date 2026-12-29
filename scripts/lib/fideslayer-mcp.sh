@@ -84,13 +84,13 @@ send() {
   code="$(post "$@" -o "$tmp/reply" -w '%{http_code}')" ||
     fail 1 "$step: the request did not complete (curl exit $?)."
 }
-# A 401 or 403 is an expired token (exit 3); any other HTTP error is a failed
+# A 401 is an expired token (exit 3); any other HTTP error, 403 too, is a failed
 # call (exit 1).
 check() { # check <step>
   [[ "$code" =~ ^2 ]] && return
   local why
   why="$1 failed (HTTP $code). Reply: $(cat "$tmp/reply")"
-  if [[ "$code" == 401 || "$code" == 403 ]]; then
+  if [[ "$code" == 401 ]]; then
     echo "$expired"
     fail 3 "$why"
   fi
