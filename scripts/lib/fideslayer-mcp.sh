@@ -35,7 +35,9 @@ best_exp=0
 broken=""
 for f in "${FIDESLAYER_HOME:-$HOME}"/.claude*/.credentials.json; do
   [[ -f "$f" ]] || continue
-  line="$(jq -r '[(.mcpOAuth // {}) | to_entries[]
+  # -s: an empty (truncated) file is an error here, not a file with no token.
+  line="$(jq -rs '(if length == 1 then .[0] else error("not one JSON value") end)
+    | [(.mcpOAuth // {}) | to_entries[]
     | select(.key | startswith("fideslayer|"))
     | select((.value.accessToken // "") != "")
     | {at: .value.accessToken, exp: (.value.expiresAt // 0)}]
