@@ -1,0 +1,11 @@
+/** How the FidesLayer run of one pull request head ended. */
+export default interface Acted {
+  /** Did the agent approve every FidesLayer run of this pull request head? */
+  approved: boolean;
+  /** Why it is blocked, or "approved". */
+  reason: string;
+  /** Was the FidesLayer token expired, so the MCP could not be called? */
+  no_mcp: boolean;
+  /** Did no FidesLayer flow fit the pull request? True only for that reason. */
+  no_flow: boolean;
+}

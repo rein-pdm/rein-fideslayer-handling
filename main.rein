@@ -1,0 +1,31 @@
+import { ask_from_fork } from "./from_fork";
+import { act } from "./act";
+import { stopped } from "./act/stopped";
+
+interface Input {
+  /** The link of the pull request. */
+  pr: string;
+  /** The head sha that gets the run, or "-" for the present head. */
+  head: string;
+}
+
+/**
+ * Handle the FidesLayer run of a pull request head, never on fork code. The
+ * result is act/result.struct.rein: approved; no_flow (no flow fits, see
+ * act/not_applicable.rein);
+ * no_mcp (the token expired during the run); else blocked, and reason says why
+ * (an expired token before the run is told there too).
+ */
+@timeout(0)
+export default async function fideslayerHandling({ pr, head }: Input) {
+  /** Is the head of ${pr} in a fork? Answer true when unsure. */
+  const from_fork: boolean = await request(ask_from_fork(pr=pr));
+
+  if (from_fork) {
+    return stopped(
+      reason=`the head is from a fork: no agent runs its code`,
+      no_flow="false");
+  }
+
+  return act(pr=pr, head=head);
+}

@@ -1,0 +1,63 @@
+import { plan_run } from "./act/plan_run";
+import { finish_run } from "./act/finish_run";
+import { stopped } from "./act/stopped";
+
+interface Input {
+  /** The link of the pull request whose FidesLayer check is not green. */
+  pr: string;
+  /** The head sha that gets the run, or "-" for the present head. */
+  head: string;
+}
+
+interface Route {
+  /** What the agent does: run its own validation, record not applicable, or
+   * stop blocked (an earlier act, an expired token, a missing MCP tool). */
+  route: "run" | "not applicable" | "blocked";
+  /** Why, in one line. */
+  reason: string;
+}
+
+interface Planned {
+  /** Were the runs created, planned and executed for the head? */
+  planned: boolean;
+  /** Why not, or "planned". */
+  reason: string;
+  /** The head sha the runs were planned for, or "-". */
+  head: string;
+  /** The run ids split by spaces, or "-". */
+  runs: string;
+}
+
+/**
+ * Validate the pull request in FidesLayer yourself, end to end: no wait, no
+ * sign-in prompt. Owner decision, 2026-12-05: agents approve their own
+ * FidesLayer runs. One act attempt per head sha, recorded in a PR comment.
+ * scripts/fideslayer-route.sh decides the route, so the rules sit in code.
+ * The caller makes sure the head is not fork code.
+ */
+export default async function act({ pr, head }: Input) {
+  /** The route of ${pr}, read by scripts/fideslayer-route.sh. */
+  const route: Route = await request(`Run the two lines below as one bash
+  command, not in the pull request's repository. Answer the one JSON line it
+  prints. If it fails or prints nothing, answer route "blocked" and reason
+  "the route script failed".
+  P=$(readlink -f ~/.config/rein/programs/npm/node_modules/fideslayer-handling)
+  bash "$P/scripts/fideslayer-route.sh" ${pr}`);
+
+  if (route.route === "blocked") {
+    return stopped(reason=route.reason, no_flow="false");
+  }
+
+  if (route.route === "not applicable") {
+    return stopped(reason=route.reason, no_flow="true");
+  }
+
+  /** The runs of ${pr}, created, planned and executed. */
+  const planned: Planned = await request(plan_run(pr=pr, head=head));
+
+  if (!planned.planned) {
+    return stopped(reason=planned.reason, no_flow="false");
+  }
+
+  return finish_run(pr=pr, head=planned.head, runs=planned.runs);
+}
