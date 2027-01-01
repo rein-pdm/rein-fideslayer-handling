@@ -7,7 +7,13 @@ interface Input {
   result: string;
 }
 
-/** The early Run stopped: free a head that has no result, and end. */
+/**
+ * The early Run stopped: free a head that has no result, and end.
+ * Requirement on scripts/fideslayer-early.sh: each comment it posts, the
+ * started marker and the ended comment, ends with the line
+ * "🤖 Written by <login>'s Agent". When it cannot read the name, it posts no
+ * comment.
+ */
 export default function endRun({ pr, head, result }: Input) {
   return `Run the two lines below as one bash command.
   P=$(readlink -f ~/.config/rein/programs/npm/node_modules/fideslayer-handling)
