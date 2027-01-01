@@ -68,6 +68,25 @@ t "unusable expiresAt is reported" "$noaccess" 'its expiresAt is not a usable nu
 printf '{"mcpOAuth":{"fideslayer|a":{"accessToken":"%s","expiresAt":1e30},"fideslayer|b":{"accessToken":"%s","expiresAt":9.9e12}}}' \
   "$secret" "$secret" >"$tmp/home/.claude-a/.credentials.json"
 t "1e30 next to a live token exits 0" "$ok" '{"result":{}}'
+{
+  printf '{"mcpOAuth":{'
+  i=0
+  while [ "$i" -lt 100 ]; do
+    [ "$i" -eq 0 ] || printf ','
+    exp=1
+    [ "$i" -ne 50 ] || exp=9.9e12
+    printf '"fideslayer|%s":{"accessToken":"%s","expiresAt":%s}' "$i" "$secret" "$exp"
+    i=$((i + 1))
+  done
+  printf '}}'
+} >"$tmp/home/.claude-a/.credentials.json"
+rm -f "$tmp/home/curl-ran"
+t "100 entries make 3 curl calls" "$ok" '{"result":{}}'
+calls=$(cat "$tmp/home/curl-ran" 2>/dev/null | wc -l | tr -d ' ')
+[ "$calls" = 3 ] || {
+  echo "FAIL 100 entries make 3 curl calls: curl calls=$calls"
+  fail=1
+}
 cred 9.9e12
 rm -f "$tmp/home/curl-ran"
 PARAMS='{bad' t "bad params" "$usage" 'not valid JSON'
