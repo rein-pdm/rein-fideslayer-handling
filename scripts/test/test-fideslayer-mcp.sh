@@ -65,6 +65,9 @@ cred 1
 t "expired token" "$noaccess" "${blocked}FidesLayer token expired. Sign in:"
 cred 1e30
 t "unusable expiresAt is reported" "$noaccess" 'its expiresAt is not a usable number'
+printf '{"mcpOAuth":{"fideslayer|a":{"accessToken":"%s","expiresAt":1e30},"fideslayer|b":{"accessToken":"%s","expiresAt":9.9e12}}}' \
+  "$secret" "$secret" >"$tmp/home/.claude-a/.credentials.json"
+t "1e30 next to a live token exits 0" "$ok" '{"result":{}}'
 cred 9.9e12
 rm -f "$tmp/home/curl-ran"
 PARAMS='{bad' t "bad params" "$usage" 'not valid JSON'
@@ -91,7 +94,7 @@ t "method JSON-RPC error" "$failed" 'tools/list returned a JSON-RPC error -2: no
   FAKE_REPLY='{"error":{"code":-2,"message":"nope"}}'
 printf '#!/bin/sh\nexit 1\n' >"$tmp/bin/chmod"
 chmod +x "$tmp/bin/chmod"
-t "unguarded failure has a run code" "$failed" 'stopped unexpectedly (exit 1). Fix'
+t "unguarded failure has a run code" "$failed" 'stopped unexpectedly (exit 1) at line 112: chmod 600 "$tmp/auth". Fix'
 rm "$tmp/bin/chmod"
 cred '"soon"'
 t "bad expiresAt is reported" "$failed" 'could not read or parse'

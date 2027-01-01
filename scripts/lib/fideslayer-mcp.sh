@@ -11,7 +11,7 @@
 # server answers 401 or 403; stdout has the blocked reason. USAGE: bad arguments.
 # FAILED: another failure; after a JSON-RPC error from <method>, stdout also has
 # the reply. Each failure says why on stderr, with a run code.
-set -euo pipefail
+set -Eeuo pipefail
 umask 077
 
 run_code="${CLAUDE_CODE_SESSION_ID:-$(date -u +%Y%m%dT%H%M%SZ)}"
@@ -25,13 +25,17 @@ fail() { # fail <exit code> <message>
 tmp=""
 spoke=""
 finished=""
+err_cmd=""
+err_line=""
 on_exit() {
   local rc=$?
   [[ -z "$tmp" ]] || rm -rf "$tmp"
   [[ -n "$finished$spoke" ]] ||
-    warn "stopped unexpectedly (exit $rc). Fix the error above, check if the action took effect, then run again."
+    warn "stopped unexpectedly (exit $rc)${err_cmd:+ at line $err_line: $err_cmd}. Fix the error above, check if the action took effect, then run again."
 }
 trap on_exit EXIT
+# The failing command as written, not expanded, so it never shows a token.
+trap 'err_cmd=$BASH_COMMAND err_line=$LINENO' ERR
 # shellcheck source=fideslayer-contract.sh
 . "$(dirname "${BASH_SOURCE[0]}")/fideslayer-contract.sh"
 
@@ -70,12 +74,13 @@ for f in "${FIDESLAYER_HOME:-$HOME}"/.claude*/.credentials.json; do
     continue
   fi
   # -s: an empty (truncated) file is an error here, not a file with no token.
+  # A huge expiresAt (1e30) would win max_by and hide a live token, so rank it last.
   line="$(jq -rs '(if length == 1 then .[0] else error("not one JSON value") end)
     | [(.mcpOAuth // {}) | to_entries[]
     | select(.key | startswith("fideslayer|"))
     | select((.value.accessToken // "") != "")
     | {at: .value.accessToken, exp: (.value.expiresAt // 0 | tonumber | floor)}]
-    | max_by(.exp) // empty | [.exp, .at] | @tsv' "$f" 2>/dev/null)" || {
+    | max_by(if .exp < 1e15 then .exp else -1 end) // empty | [.exp, .at] | @tsv' "$f" 2>/dev/null)" || {
     # jq's own text is dropped: it can quote the file, which holds tokens.
     warn "could not read or parse $f (jq exit $?). Repair the file. $hint"
     broken+=" $f"
