@@ -48,6 +48,8 @@ case "$*" in
   *registry__boom*) body=$(printf 'event: message\ndata: {"error":{"code":-1}}\n\n') ;;
   *) body= ;;
 esac
+# initialize must hold a result.
+case "$*" in *'"id":1'*) body='{"result":{}}' ;; esac
 # A reply for the call itself (not initialize or the notification), and a
 # transport failure.
 case "$*" in *'"id":2'*) [ -n "${FAKE_REPLY+x}" ] && body=$FAKE_REPLY ;; esac
@@ -128,7 +130,7 @@ fails() {
 fails "an empty reply" 1 'reply is empty' FAKE_REPLY=
 fails "a non-JSON reply" 1 'oops' FAKE_REPLY=oops
 fails "a reply without a result" 1 'not a JSON-RPC response' FAKE_REPLY='{"id":2}'
-fails "a non-2xx call" 1 'tools/list failed (HTTP 500). Reply: event' FAKE_CODE_CALL=500 FAKE_TOOLS=x
+fails "a non-2xx call" 1 'tools/list failed (HTTP 500). Reply: x' FAKE_CODE_CALL=500 FAKE_TOOLS=x
 fails "a 403" 3 'HTTP 403' FAKE_CODE_CALL=403
 has "a 403 keeps the blocked line" 'blocked: FidesLayer token expired' "$(cat "$tmp/out")"
 fails "a transport failure" 1 'initialize: the request did not complete (curl exit 7)' FAKE_CURL_RC=7
