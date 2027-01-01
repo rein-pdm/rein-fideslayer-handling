@@ -86,9 +86,15 @@ has "the record runs the diff-kind guard" \
   "fideslayer-diff-kind.sh\" '$PR'" "$(ins "$r")"
 has "the guard lets only na record" 'Only na may' "$(ins "$r")"
 t=$(ins "$r")
-[[ "$t" == *"3c. Run bash"*"4. Call registry__record_not_applicable"* ]] &&
-  ok "the guard comes before the record" ||
-  bad "the guard comes before the record" "order in [$t]"
+[[ "$t" == *"3b. Call registry__get_not_applicable_setting"*"3c. Run bash"*\
+"3d. Read the head sha again"*"4. Call registry__record_not_applicable"* ]] &&
+  ok "the guards come before the record" ||
+  bad "the guards come before the record" "order in [$t]"
+one=$(tr -s '[:space:]' ' ' <<<"$t")
+has "a switched-off setting records nothing" \
+  'When it reads off: recorded false, switched_off true' "$one"
+has "a moved head records nothing" \
+  'Not HEAD: recorded false, switched_off false, reason "head moved". Stop.' "$one"
 
 # A fork head is refused the record and records nothing.
 r=$(walk "$HEAD_SHA" 'not applicable' 'the check fails' 'main.from_fork=true')

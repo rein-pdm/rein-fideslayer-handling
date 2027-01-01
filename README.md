@@ -50,6 +50,10 @@ Callers can import only the entry, with its two steps: `act` and
 sh .githooks/pre-push
 ```
 
+The tests load the installed `pr-claim` package
+(`~/.config/rein/programs/npm/node_modules/pr-claim`). Install it with the
+first command in "Use", or set `PR_CLAIM_DIR` to a copy of it.
+
 ## License
 
 [PolyForm Shield 1.0.0](LICENSE).
