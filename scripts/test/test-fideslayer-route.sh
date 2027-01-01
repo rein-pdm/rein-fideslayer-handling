@@ -132,7 +132,7 @@ fails "a non-JSON reply" 1 'oops' FAKE_REPLY=oops
 fails "a reply without a result" 1 'not a JSON-RPC response' FAKE_REPLY='{"id":2}'
 fails "a non-2xx call" 1 'tools/list failed (HTTP 500). Reply: x' FAKE_CODE_CALL=500 FAKE_TOOLS=x
 fails "a 403" 3 'HTTP 403' FAKE_CODE_CALL=403
-has "a 403 keeps the blocked line" 'blocked: FidesLayer token expired' "$(cat "$tmp/out")"
+has "a 403 keeps the blocked line" 'blocked: FidesLayer denied access (HTTP 403)' "$(cat "$tmp/out")"
 fails "a transport failure" 1 'initialize: the request did not complete (curl exit 7)' FAKE_CURL_RC=7
 PARAMS=nope
 fails "invalid params" 2 'params argument is not valid JSON'
