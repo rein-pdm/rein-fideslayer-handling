@@ -85,10 +85,12 @@ read_links() {
   links=""
   unlisted=false
   workspaces="$(call registry__list_workspaces '{}')" || return 1
-  workspaces="$(jq -r '.[].id' <<<"$workspaces")" || return 1
+  workspaces="$(jq -r '.[].id' <<<"$workspaces")" ||
+    { echo "registry__list_workspaces: the reply could not be read. Run code: $run_code" >"$why"; return 1; }
   for w in $workspaces; do
     systems="$(call registry__list_systems "{\"workspace_id\":\"$w\",\"query\":{}}")" || return 1
-    systems="$(jq -r '.[].id' <<<"$systems")" || return 1
+    systems="$(jq -r '.[].id' <<<"$systems")" ||
+      { echo "registry__list_systems: the reply could not be read. Run code: $run_code" >"$why"; return 1; }
     for s in $systems; do
       out="$(call "$tool" "{\"workspace_id\":\"$w\",\"path\":{\"system_id\":\"$s\"}}")"
       rc=$?
@@ -100,7 +102,8 @@ read_links() {
       esac
       out="$(jq -r --arg w "$w" --arg s "$s" \
         '(if type == "array" then .[] else . end)
-         | [$w, $s, (.repository_id | tostring), .repository] | @tsv' <<<"$out")" || return 1
+         | [$w, $s, (.repository_id | tostring), .repository] | @tsv' <<<"$out")" ||
+        { echo "$tool: the reply could not be read. Run code: $run_code" >"$why"; return 1; }
       [[ -z "$out" ]] || links+="$out"$'\n'
     done
   done
