@@ -48,3 +48,7 @@ Callers can import only the entry, with its two steps: `act` and
 ```sh
 sh .githooks/pre-push
 ```
+
+## License
+
+[PolyForm Shield 1.0.0](LICENSE).

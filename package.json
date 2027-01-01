@@ -1,0 +1,16 @@
+{
+  "name": "fideslayer-handling",
+  "version": "0.1.0",
+  "description": "Handle the FidesLayer run of a pull request head: create, plan, execute, submit and review it.",
+  "license": "MIT",
+  "private": true,
+  "repository": "github:rein-pdm/rein-fideslayer-handling",
+  "keywords": ["rein", "fideslayer", "pull-requests"],
+  "files": ["**/*.rein", "scripts/", "README.md", "rein.json"],
+  "peerDependencies": {
+    "pr-claim": "*"
+  },
+  "engines": {
+    "rein": "^0.1.39"
+  }
+}
