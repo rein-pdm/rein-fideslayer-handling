@@ -68,6 +68,12 @@ t "unusable expiresAt is reported" "$noaccess" 'its expiresAt is not a usable nu
 printf '{"mcpOAuth":{"fideslayer|a":{"accessToken":"%s","expiresAt":1e30},"fideslayer|b":{"accessToken":"%s","expiresAt":9.9e12}}}' \
   "$secret" "$secret" >"$tmp/home/.claude-a/.credentials.json"
 t "1e30 next to a live token exits 0" "$ok" '{"result":{}}'
+mkdir -p "$tmp/home/.claude-b"
+printf '{"mcpOAuth":{"fideslayer|b":{"accessToken":"%s","expiresAt":1}}}' "$secret" \
+  >"$tmp/home/.claude-b/.credentials.json"
+cred 2e15
+t "2e15 in another file is not usable" "$noaccess" 'FidesLayer token expired'
+rm -r "$tmp/home/.claude-b"
 {
   printf '{"mcpOAuth":{'
   i=0
@@ -113,7 +119,7 @@ t "method JSON-RPC error" "$failed" 'tools/list returned a JSON-RPC error -2: no
   FAKE_REPLY='{"error":{"code":-2,"message":"nope"}}'
 printf '#!/bin/sh\nexit 1\n' >"$tmp/bin/chmod"
 chmod +x "$tmp/bin/chmod"
-t "unguarded failure has a run code" "$failed" 'stopped unexpectedly (exit 1) at line 112: chmod 600 "$tmp/auth". Fix'
+t "unguarded failure has a run code" "$failed" 'stopped unexpectedly (exit 1) at line 113: chmod 600 "$tmp/auth". Fix'
 rm "$tmp/bin/chmod"
 cred '"soon"'
 t "bad expiresAt is reported" "$failed" 'could not read or parse'

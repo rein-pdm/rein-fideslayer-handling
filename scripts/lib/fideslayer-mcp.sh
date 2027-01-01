@@ -74,13 +74,14 @@ for f in "${FIDESLAYER_HOME:-$HOME}"/.claude*/.credentials.json; do
     continue
   fi
   # -s: an empty (truncated) file is an error here, not a file with no token.
-  # A huge expiresAt (1e30) would win max_by and hide a live token, so rank it last.
+  # A huge expiresAt would hide a live token: rank it last here, and drop it across files.
   line="$(jq -rs '(if length == 1 then .[0] else error("not one JSON value") end)
     | [(.mcpOAuth // {}) | to_entries[]
     | select(.key | startswith("fideslayer|"))
     | select((.value.accessToken // "") != "")
     | {at: .value.accessToken, exp: (.value.expiresAt // 0 | tonumber | floor)}]
-    | max_by(if .exp < 1e15 then .exp else -1 end) // empty | [.exp, .at] | @tsv' "$f" 2>/dev/null)" || {
+    | max_by(if .exp < 1e15 then .exp else -1 end) // empty
+    | [(if .exp < 1e15 then .exp else "unusable" end), .at] | @tsv' "$f" 2>/dev/null)" || {
     # jq's own text is dropped: it can quote the file, which holds tokens.
     warn "could not read or parse $f (jq exit $?). Repair the file. $hint"
     broken+=" $f"
