@@ -53,27 +53,27 @@ is "a fork head asks no route" "" "$(key "$r")"
 
 # The three routes.
 r=$(walk "$HEAD_SHA" act - 'main.from_fork=false' \
-  'act.route={"route":"blocked","reason":"the token expired"}')
+  'act.route={"route":"blocked","reason":"the token expired","no_mcp":false}')
 has "route blocked stops with its reason" \
   'and reason exactly this line: the token expired' "$(ins "$r")"
 has "route blocked is no flow" 'no_flow false' "$(ins "$r")"
 r=$(walk "$HEAD_SHA" act - 'main.from_fork=false' \
-  'act.route={"route":"not applicable","reason":"docs only"}')
+  'act.route={"route":"not applicable","reason":"docs only","no_mcp":false}')
 has "route not applicable stops with no flow" 'no_flow true' "$(ins "$r")"
 has "route not applicable gives its reason" \
   'and reason exactly this line: docs only' "$(ins "$r")"
 r=$(walk "$HEAD_SHA" act - 'main.from_fork=false' \
-  'act.route={"route":"run","reason":"code changed"}')
+  'act.route={"route":"run","reason":"code changed","no_mcp":false}')
 is "route run goes on to the plan" "act.planned" "$(key "$r")"
 
 # The wanted head goes to the route command and to the plan text.
 r=$(walk "$WANT" act - 'main.from_fork=false')
 has "the wanted head is passed to the route command" \
-  "fideslayer-route.sh\" $PR $WANT" "$(ins "$r")"
+  "fideslayer-route.sh\" '$PR' '$WANT'" "$(ins "$r")"
 r=$(walk "$WANT" act - 'main.from_fork=false' \
-  'act.route={"route":"run","reason":"code changed"}')
+  'act.route={"route":"run","reason":"code changed","no_mcp":false}')
 has "the wanted head is in the plan text" \
-  "HEAD not $WANT, and that is not -" "$(ins "$r")"
+  "HEAD not $WANT, and that is not -" "$(ins "$r" | tr -s '[:space:]' ' ')"
 
 # The record step, through main.
 r=$(walk "$HEAD_SHA" 'not applicable' 'the check fails' 'main.from_fork=false')
@@ -83,7 +83,7 @@ has "the record names the pull request and the check" \
 has "the record checks the head first" \
   "HEAD not $HEAD_SHA, and that is not -" "$(ins "$r")"
 has "the record runs the diff-kind guard" \
-  "fideslayer-diff-kind.sh\" $PR" "$(ins "$r")"
+  "fideslayer-diff-kind.sh\" '$PR'" "$(ins "$r")"
 has "the guard lets only na record" 'Only na may' "$(ins "$r")"
 t=$(ins "$r")
 [[ "$t" == *"3c. Run bash"*"4. Call registry__record_not_applicable"* ]] &&

@@ -20,8 +20,12 @@ case "$*" in
   "pr comment"*) echo "$*" >>"$FAKE_POSTED"; exit "${FAKE_POST_RC:-0}" ;;
   *head.repo.full_name*) printf '%s\t%s\towner/repo\n' \
     1111111111111111111111111111111111111111 "${FAKE_HEAD_REPO:-owner/repo}" ;;
-  *check-runs*) [ -z "$FAKE_CHECK" ] || printf 'completed\t%s\n' "$FAKE_CHECK" ;;
+  *--slurp*check-runs*)
+    run=
+    [ -z "$FAKE_CHECK" ] || run=$(printf '{"name":"validation","app":{"slug":"fideslayer"},"status":"completed","conclusion":"%s","started_at":"2026-12-05T10:00:00Z"}' "$FAKE_CHECK")
+    printf '[{"check_runs":[%s]}]\n' "$run" ;;
   *pulls/1/files*) printf '%s\n' "$FAKE_FILES" ;;
+  *changed_files*) printf '%s\n' "$FAKE_FILES" | grep -c . ;;
   *pulls/*) echo 1111111111111111111111111111111111111111 ;;
   "api user"*) echo agent ;;
   *comments*) printf '%s\n' "$FAKE_COMMENTS" ;;
@@ -190,6 +194,8 @@ has "a blocked marker of this head blocks again" 'no flow applies' \
 has "an approved marker blocks with its own reason" \
   'approval given but the check is not green' \
   "$(route "$PLAN_TOOLS" 'src/a.ts' "🤖 FidesLayer act on $HEAD: approved")"
+has "a no-MCP marker does not block (issue 613)" '"route":"run"' \
+  "$(route "$PLAN_TOOLS" 'src/a.ts' "🤖 FidesLayer act on $HEAD: blocked, FidesLayer MCP not connected")"
 has "a marker of an older head does not count" '"route":"run"' \
   "$(route "$PLAN_TOOLS" 'src/a.ts' '🤖 FidesLayer act on 0000: blocked, x')"
 
@@ -199,7 +205,7 @@ OLD_ISO=$(jq -rn 'now - 7300 | floor | todateiso8601')
 STARTED="🤖 FidesLayer act on $HEAD: started $NOW_ISO"
 r=$(route "$PLAN_TOOLS" 'src/a.ts' "$STARTED")
 has "a Run in progress blocks a second one at the merge" '"route":"blocked"' "$r"
-has "a Run in progress says when to run again" 'run pr-handling again when it ends' "$r"
+has "a Run in progress says when to run again" 'run this check again when it ends' "$r"
 has "a started marker older than 2 hours does not count" '"route":"run"' \
   "$(route "$PLAN_TOOLS" 'src/a.ts' "🤖 FidesLayer act on $HEAD: started $OLD_ISO")"
 has "an ended Run with no result runs again" '"route":"run"' \

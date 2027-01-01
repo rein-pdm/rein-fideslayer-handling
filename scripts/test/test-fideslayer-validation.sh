@@ -10,17 +10,15 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/bin"
 cat >"$tmp/bin/gh" <<'EOF2'
 #!/bin/sh
-# The --jq filter of a JSON fixture is applied with jq, as gh applies it.
-jqf= prev=
-for a in "$@"; do [ "$prev" = --jq ] && jqf=$a; prev=$a; done
+# --slurp wraps the pages of a paginated read in one array, as gh does.
 case "$*" in
   *pulls/*) echo "$FAKE_HEAD" ;;
-  *check-runs*)
+  *--slurp*check-runs*)
     if [ "${FAKE_FAIL:-}" = runs ]; then
       echo "gh: HTTP 502 Bad Gateway" >&2
       exit 1
     fi
-    printf '%s' "$FAKE_RUNS_JSON" | jq -r "$jqf" ;;
+    printf '[%s]' "$FAKE_RUNS_JSON" ;;
   *) echo "stub: unrouted $*" >&2; exit 1 ;;
 esac
 EOF2

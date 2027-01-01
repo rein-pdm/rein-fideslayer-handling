@@ -8,7 +8,7 @@ T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
 mkdir "$T/lib"
 cp "$here/../fideslayer-system.sh" "$T/"
-cp "$here/../lib/pr-claim.sh" "$T/lib/"
+cp "$here/../lib/pr-claim.sh" "$here/../lib/fideslayer-contract.sh" "$T/lib/"
 mkdir "$T/bin"
 cat >"$T/bin/gh" <<'GH'
 #!/usr/bin/env bash
