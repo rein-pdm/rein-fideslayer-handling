@@ -45,7 +45,9 @@ export default function finish_run({ pr, head, runs }: Input) {
      passed on real evidence. A failed step: decision "block", approved false.
   5. Approved: post "🤖 FidesLayer act on <HEAD>: approved". Any other stop:
      post "🤖 FidesLayer act on <HEAD>: blocked, <reason>", except for exit 3
-     or a failed MCP or network call: post nothing then.
+     or a failed MCP or network call: post nothing then. Each comment gets a
+     second line "🤖 Written by <owner>'s Agent", <owner> as above. The gh
+     call fails: post nothing.
   Answer {"approved", "reason", "no_mcp", "no_flow"}. Approved is true only
   when step 4 passed every run; reason is "approved" then. no_flow is false.`;
 }

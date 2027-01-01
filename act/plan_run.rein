@@ -17,15 +17,15 @@ export default function plan_run({ pr, head }: Input) {
   readlink -f ~/.config/rein/programs/npm/node_modules/fideslayer-handling.
   Call the MCP only as bash "$P/scripts/lib/fideslayer-mcp.sh" tools/call
   '{"name":"registry__<op>","arguments":{"workspace_id":..,"path":{..},
-  "body":{..}}}'. Read a tool's input schema: the same script, tools/list '{}',
-  then jq '.result.tools[] | select(.name == "registry__<op>")'. Never print a
-  token or the owner's email. Go in order. Any stop sets planned false and its
-  reason, ended with "Run code: <run code>" ($CLAUDE_CODE_SESSION_ID, else the
-  UTC time), and ends the step. Post "🤖 FidesLayer act on <HEAD>: blocked,
-  <reason>" so the head is acted on once, except for exit 3 (no login, an
-  expired token or HTTP 401 or 403), a failed MCP call, a network error or
-  "head moved": those post nothing, so a later run tries again. Set no_mcp true
-  only for a stop on exit 3 or for a reason that tells of one of its causes.
+  "body":{..}}}'. A tool's input schema: the same script, tools/list '{}', then
+  jq '.result.tools[] | select(.name == "registry__<op>")'. Print no token or
+  owner email. Go in order. A stop sets planned false and its reason, ended with
+  "Run code: <run code>" ($CLAUDE_CODE_SESSION_ID, else the UTC time). Post "🤖
+  FidesLayer act on <HEAD>: blocked, <reason>" except for exit 3 (no login, an
+  expired token or HTTP 401 or 403), a failed MCP call, a network error or "head
+  moved": those post nothing, so a later run tries again. Line 2 of it: "🤖
+  Written by <owner>'s Agent", <owner> from gh api user --jq .login, no email;
+  no name: post nothing. Set no_mcp true for exit 3 or its causes.
   1. HEAD: gh api repos/<owner>/<repo>/pulls/<number> --jq .head.sha. The
      repository id: gh api repos/<owner>/<repo> --jq .id. The changed files:
      gh api --paginate repos/<owner>/<repo>/pulls/<number>/files --jq
