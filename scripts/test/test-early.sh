@@ -18,4 +18,6 @@ check "the fork question comes first" '.key == "early.from_fork"' "$first"
 check "a fork head ends the run" \
   '.instruction | contains("fideslayer-early.sh\" end")' "$(walk true)"
 check "another head goes on to the plan" '.key == "early.planned"' "$(walk false)"
+check "the plan is held to the given head" \
+  '.instruction | contains("HEAD not 1111111111111111111111111111111111111111")' "$(walk false)"
 exit $fail
