@@ -59,7 +59,7 @@ case "$state" in
   green) say false "the validation check is green" ;;
 esac
 
-route="$(bash "$D/fideslayer-route.sh" "$1")" ||
+route="$(bash "$D/fideslayer-route.sh" "$1" "$head_sha")" ||
   say false "the route script failed"
 [[ "$(jq -r .route <<<"$route")" == run ]] ||
   say false "$(jq -r .reason <<<"$route")"

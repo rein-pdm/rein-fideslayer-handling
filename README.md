@@ -7,6 +7,7 @@ does each flow step for real, submits the result and reviews the run.
 ## Use
 
 ```sh
+rein install -g github:rein-pdm/rein-pr-claim
 rein install -g github:rein-pdm/rein-fideslayer-handling
 rein start fideslayer-handling --input pr=<pr link> \
   --input head=<head sha or -> --input step=act --input text=-

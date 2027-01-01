@@ -15,8 +15,9 @@ repo="$owner/$repo"
 
 head_sha="$(gh api "repos/$repo/pulls/$number" --jq '.head.sha')"
 # The newest run by start time, so a rerun decides and no API order is assumed.
-newest="$(gh api --paginate "repos/$repo/commits/$head_sha/check-runs" \
-  --jq '[.check_runs[] | select(.app.slug == "fideslayer" and .name == "validation")]
+# --slurp: one jq over all pages, not one result per page.
+newest="$(gh api --paginate --slurp "repos/$repo/commits/$head_sha/check-runs" |
+  jq -r '[.[].check_runs[] | select(.app.slug == "fideslayer" and .name == "validation")]
   | sort_by(.started_at) | last // empty | [.status, (.conclusion // "null")] | @tsv')"
 text=-
 if [[ -z "$newest" ]]; then
