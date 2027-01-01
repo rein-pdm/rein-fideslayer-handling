@@ -1,0 +1,16 @@
+interface Input {
+  /** The link of the pull request. */
+  pr: string;
+}
+
+/** The question for a fork head: no agent runs fork code. */
+export default function ask_from_fork({ pr }: Input) {
+  return `Run the line below as one bash
+  command, not in the pull request's repository. gh pr view takes the full
+  URL only. When ${pr} is owner/repo#N, use
+  https://github.com/owner/repo/pull/N for the URL.
+  gh pr view '<full URL>' --json isCrossRepository --jq .isCrossRepository
+  Answer true when it prints true, when it fails, or when it prints anything
+  else. Answer false only when it prints false. A URL that holds a ' or a
+  line break: run nothing, answer true.`;
+}

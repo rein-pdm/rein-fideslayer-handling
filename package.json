@@ -1,6 +1,6 @@
 {
   "name": "fideslayer-handling",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Handle the FidesLayer run of a pull request head: create, plan, execute, submit and review it.",
   "license": "MIT",
   "private": true,

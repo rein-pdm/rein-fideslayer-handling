@@ -1,0 +1,14 @@
+interface Input {
+  /** Why the run did not approve the head. */
+  reason: string;
+  /** Did no FidesLayer flow fit the pull request? */
+  no_flow: "true" | "false";
+}
+
+/** The end text of a run that stopped before the flows ran. */
+export default function stopped({ reason, no_flow }: Input) {
+  return `Answer approved false, no_mcp false, no_flow ${no_flow},
+  and reason exactly this line: ${reason}
+  Only when that line has no "Run code:", add " Run code: <run code>" at its
+  end: $CLAUDE_CODE_SESSION_ID, or else the UTC time.`;
+}

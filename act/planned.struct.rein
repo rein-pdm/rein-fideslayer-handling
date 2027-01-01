@@ -1,0 +1,13 @@
+/** What planning the FidesLayer runs of one pull request head gave. */
+export default interface Planned {
+  /** Were the runs created, planned and executed for the head? */
+  planned: boolean;
+  /** Why not, or "planned". */
+  reason: string;
+  /** The head sha the runs were planned for, or "-". */
+  head: string;
+  /** The run ids split by spaces, or "-". */
+  runs: string;
+  /** Did it stop on no login, an expired token or HTTP 401 or 403? */
+  no_mcp: boolean;
+}

@@ -1,0 +1,42 @@
+import { ask_from_fork } from "./from_fork";
+import { endRun } from "./early/end_run";
+import { plan_run } from "./act/plan_run";
+import { finish_run } from "./act/finish_run";
+import { Acted } from "./act/result.struct";
+import { Planned } from "./act/planned.struct";
+
+interface Input {
+  /** The link of the pull request whose head gets its Run. */
+  pr: string;
+  /** The head sha that early_run.rein started the Run for. */
+  head: string;
+}
+
+/**
+ * The early FidesLayer Run, in its own session beside the review. early_run
+ * starts this file by its path, so it sits next to main.rein. It uses the same
+ * steps and approval rules as the merge part. It holds no claim, so it releases
+ * none. Its marker comment tells the merge part how the Run ended.
+ */
+@timeout(0)
+export default async function earlyFideslayer({ pr, head }: Input) {
+  /** Is the head of ${pr} in a fork? Answer true when unsure. */
+  const from_fork: boolean = await request(ask_from_fork(pr=pr));
+
+  if (from_fork) {
+    return endRun(pr=pr, head=head, result=`the head is from a fork`);
+  }
+
+  /** The runs of the head, created, planned and executed. */
+  const planned: Planned = await request(plan_run(pr=pr, head=head));
+
+  if (!planned.planned) {
+    return endRun(pr=pr, head=head, result=planned.reason);
+  }
+
+  /** The runs of the head, done for real, submitted and reviewed. */
+  const acted: Acted = await request(finish_run(pr=pr, head=planned.head,
+    runs=planned.runs));
+
+  return endRun(pr=pr, head=head, result=acted.reason);
+}
