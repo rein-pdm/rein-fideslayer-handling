@@ -17,6 +17,7 @@ set -uo pipefail
 
 D="$(dirname "${BASH_SOURCE[0]}")"
 source "$D/lib/pr-claim.sh" || exit 1
+source "$D/lib/fideslayer-contract.sh"
 if ! parse_pr_ref "${1:-}"; then
   echo "usage: fideslayer-route.sh <pr-url | owner/repo#N> [head]" >&2
   exit 2
@@ -47,7 +48,7 @@ elif [[ "$mark" == *": started "* ]]; then
   # result its session is dead, so the route goes on.
   since="$(jq -rn --arg t "${mark##*: started }" '$t | fromdateiso8601' 2>/dev/null)" || since=0
   if (( $(date +%s) - since < 7200 )); then
-    say blocked "the early FidesLayer Run of this head is still in progress; run pr-handling again when it ends"
+    say blocked "the early FidesLayer Run of this head is still in progress; run this check again when it ends"
     exit 0
   fi
 elif [[ -n "$mark" && "$mark" != *": ended, "* ]]; then
@@ -55,15 +56,24 @@ elif [[ -n "$mark" && "$mark" != *": ended, "* ]]; then
   exit 0
 fi
 
-tools="$(bash "$D/lib/fideslayer-mcp.sh" tools/list '{}' 2>/dev/null)"
-case $? in
-  0) ;;
-  3) say blocked "${tools#blocked: }"; exit 0 ;;
-  *) say blocked "the FidesLayer MCP call failed"; exit 0 ;;
-esac
+# The stderr of the helpers: it holds the cause of a failure.
+err="$(mktemp)" ||
+  { say blocked "mktemp failed. Check TMPDIR and free disk space"; exit 0; }
+trap 'rm -f "$err"' EXIT
 
-kind="$(bash "$D/fideslayer-diff-kind.sh" "$1" 2>/dev/null)" ||
-  { say blocked "the changed files could not be read"; exit 0; }
+tools="$(bash "$D/lib/fideslayer-mcp.sh" tools/list '{}' 2>"$err")"
+rc=$?
+if [[ $rc != 0 ]]; then
+  if [[ $rc == "$FIDESLAYER_EXIT_NO_ACCESS" ]]; then
+    say blocked "${tools#"$FIDESLAYER_BLOCKED_PREFIX"}"
+  else
+    say blocked "the FidesLayer MCP call failed: $(tr '\n' ' ' <"$err")"
+  fi
+  exit 0
+fi
+
+kind="$(bash "$D/fideslayer-diff-kind.sh" "$1" 2>"$err")" ||
+  { say blocked "the changed files could not be read: $(tr '\n' ' ' <"$err")"; exit 0; }
 if [[ "$kind" == na ]]; then
   say "not applicable" "only CI workflow, doc or test files changed"
 elif printf '%s' "$tools" | jq -e \

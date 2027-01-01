@@ -8,15 +8,16 @@
 #   blocked  a read failed, or the MCP cannot list the links of a System with
 #            many repositories yet. A later run tries again.
 # A repository with no link is read again (FIDESLAYER_LOOKUP_TRIES times,
-# FIDESLAYER_LOOKUP_WAIT seconds apart; up to 10 minutes), because a move unlinks before it
-# links. Still none: it is added to the one System that already links two or
-# more repositories of the same owner, and only when every link of that owner is in
-# one Workspace. This script never creates a System and
+# FIDESLAYER_LOOKUP_WAIT seconds apart; by default about 1 minute of waits),
+# because a move unlinks before it links. Still none: it is added to the one
+# System that already links two or more repositories of the same owner, and only
+# when every link of that owner is in one Workspace. This script never creates a System and
 # never uses the single link to write, which could replace a link.
 # send_repository_id is true when the MCP takes repository_id in a verdict.
 set -uo pipefail
 D="$(dirname "${BASH_SOURCE[0]}")"
 source "$D/lib/pr-claim.sh" || exit 1
+source "$D/lib/fideslayer-contract.sh"
 if ! parse_pr_ref "${1:-}"; then
   echo "usage: fideslayer-system.sh <pr-url | owner/repo#N>" >&2
   exit 2
@@ -33,27 +34,42 @@ say() { # say <state> <reason> [system] [workspace]
 repository_id="$(gh api "repos/$full" --jq .id)" ||
   { repository_id=-; say blocked "the repository id could not be read"; }
 
-tools="$(bash "$D/lib/fideslayer-mcp.sh" tools/list '{}' 2>/dev/null)"
-case $? in
-  0) ;;
-  3) say blocked "${tools#blocked: }" ;;
-  *) say blocked "the FidesLayer MCP call failed" ;;
-esac
+# The cause of a failed call: a file, because call runs in subshells.
+why="$(mktemp)" || say blocked "mktemp failed. Check TMPDIR and free disk space"
+trap 'rm -f "$why"' EXIT
+# mcp <method> <params>: print the helper's reply; on failure print the cause.
+mcp() {
+  local out rc=0
+  out="$(bash "$D/lib/fideslayer-mcp.sh" "$@" 2>"$why")" || rc=$?
+  if [[ $rc == 0 ]]; then
+    printf '%s\n' "$out"
+    return
+  fi
+  if [[ $rc == "$FIDESLAYER_EXIT_NO_ACCESS" ]]; then
+    printf '%s\n' "${out#"$FIDESLAYER_BLOCKED_PREFIX"}"
+  else
+    echo "the FidesLayer MCP call failed: $(tr '\n' ' ' <"$why")"
+  fi
+  return 1
+}
+tools="$(mcp tools/list '{}')" || say blocked "$tools"
 has() { jq -e --arg n "$1" '[.result.tools[].name] | index($n)' <<<"$tools" >/dev/null 2>&1; }
 has registry__list_system_github_repositories && many=true
 
 # call <tool> <arguments json>: print the tool's text. Exit 4 for HTTP 404,
-# 5 for HTTP 409, 1 for any other failure.
+# 5 for HTTP 409, 1 for any other failure, with the cause in $why.
 call() {
   local out text
-  out="$(bash "$D/lib/fideslayer-mcp.sh" tools/call \
-    "$(jq -nc --arg n "$1" --argjson a "$2" '{name:$n,arguments:$a}')")" || return 1
-  text="$(jq -r '.result.content[0].text // empty' <<<"$out")" || return 1
+  out="$(mcp tools/call \
+    "$(jq -nc --arg n "$1" --argjson a "$2" '{name:$n,arguments:$a}')")" ||
+    { printf '%s\n' "$out" >"$why"; return 1; }
+  text="$(jq -r '.result.content[0].text // empty' <<<"$out")" ||
+    { echo "$1: the reply could not be read" >"$why"; return 1; }
   if [[ "$(jq -r '.result.isError // false' <<<"$out")" == true ]]; then
     case "$text" in
       *"HTTP 404"*) return 4 ;;
       *"HTTP 409"*) return 5 ;;
-      *) return 1 ;;
+      *) echo "$1 failed: ${text:0:200}" >"$why"; return 1 ;;
     esac
   fi
   printf '%s\n' "$text"
@@ -104,7 +120,7 @@ found() { # found <reason>
 
 for ((try = 1; try <= ${FIDESLAYER_LOOKUP_TRIES:-3}; try++)); do
   [[ $try == 1 ]] || sleep "${FIDESLAYER_LOOKUP_WAIT:-30}"
-  read_links || say blocked "the System links could not be read"
+  read_links || say blocked "the System links could not be read: $(cat "$why")"
   found "linked"
   [[ $unlisted == false ]] ||
     say blocked "the MCP cannot list the links of a System with many repositories yet"
@@ -123,5 +139,5 @@ IFS=$'\t' read -r workspace system <<<"$target"
 call registry__put_system_github_repository "$(jq -nc --arg w "$workspace" \
   --arg s "$system" --arg id "$repository_id" --arg r "$full" \
   '{workspace_id:$w,path:{system_id:$s,repository_id:$id},body:{repository:$r}}')" \
-  >/dev/null || say none "$none, and it could not be added to the present System"
+  >/dev/null || say none "$none, and it could not be added to the present System: $(cat "$why")"
 say found "added to the present System" "$system" "$workspace"

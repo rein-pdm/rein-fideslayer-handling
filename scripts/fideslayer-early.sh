@@ -3,8 +3,8 @@
 #        fideslayer-early.sh end <pr-url | owner/repo#N> <head sha>
 # Decide if a FidesLayer Run starts now, beside the review. Print one JSON line
 # {"start": true|false, "head", "reason"}. It starts only when the head is not
-# in a fork, has a FidesLayer validation check that is not green, and
-# fideslayer-route.sh gives run. Then it posts the marker
+# in a fork, has a FidesLayer validation check that is not green (a running one
+# counts as not green), and fideslayer-route.sh gives run. Then it posts the marker
 # "🤖 FidesLayer act on <head>: started <time>" before it prints, so the merge
 # part sees the Run and creates no second one. Any error prints start false:
 # the review never depends on it.
