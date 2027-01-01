@@ -65,6 +65,34 @@ cred 1
 t "expired token" "$noaccess" "${blocked}FidesLayer token expired. Sign in:"
 cred 1e30
 t "unusable expiresAt is reported" "$noaccess" 'its expiresAt is not a usable number'
+printf '{"mcpOAuth":{"fideslayer|a":{"accessToken":"%s","expiresAt":1e30},"fideslayer|b":{"accessToken":"%s","expiresAt":9.9e12}}}' \
+  "$secret" "$secret" >"$tmp/home/.claude-a/.credentials.json"
+t "1e30 next to a live token exits 0" "$ok" '{"result":{}}'
+mkdir -p "$tmp/home/.claude-b"
+printf '{"mcpOAuth":{"fideslayer|b":{"accessToken":"%s","expiresAt":1}}}' "$secret" \
+  >"$tmp/home/.claude-b/.credentials.json"
+cred 2e15
+t "2e15 in another file is not usable" "$noaccess" 'FidesLayer token expired'
+rm -r "$tmp/home/.claude-b"
+{
+  printf '{"mcpOAuth":{'
+  i=0
+  while [ "$i" -lt 100 ]; do
+    [ "$i" -eq 0 ] || printf ','
+    exp=1
+    [ "$i" -ne 50 ] || exp=9.9e12
+    printf '"fideslayer|%s":{"accessToken":"%s","expiresAt":%s}' "$i" "$secret" "$exp"
+    i=$((i + 1))
+  done
+  printf '}}'
+} >"$tmp/home/.claude-a/.credentials.json"
+rm -f "$tmp/home/curl-ran"
+t "100 entries make 3 curl calls" "$ok" '{"result":{}}'
+calls=$(cat "$tmp/home/curl-ran" 2>/dev/null | wc -l | tr -d ' ')
+[ "$calls" = 3 ] || {
+  echo "FAIL 100 entries make 3 curl calls: curl calls=$calls"
+  fail=1
+}
 cred 9.9e12
 rm -f "$tmp/home/curl-ran"
 PARAMS='{bad' t "bad params" "$usage" 'not valid JSON'
@@ -91,7 +119,7 @@ t "method JSON-RPC error" "$failed" 'tools/list returned a JSON-RPC error -2: no
   FAKE_REPLY='{"error":{"code":-2,"message":"nope"}}'
 printf '#!/bin/sh\nexit 1\n' >"$tmp/bin/chmod"
 chmod +x "$tmp/bin/chmod"
-t "unguarded failure has a run code" "$failed" 'stopped unexpectedly (exit 1). Fix'
+t "unguarded failure has a run code" "$failed" 'stopped unexpectedly (exit 1) at line 113: chmod 600 "$tmp/auth". Fix'
 rm "$tmp/bin/chmod"
 cred '"soon"'
 t "bad expiresAt is reported" "$failed" 'could not read or parse'
