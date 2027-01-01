@@ -17,9 +17,12 @@ export default function finish_run({ pr, head, runs }: Input) {
   ${head} (HEAD). Set P to the program folder: readlink -f
   ~/.config/rein/programs/npm/node_modules/fideslayer-handling.
   Call the MCP only as bash "$P/scripts/lib/fideslayer-mcp.sh" tools/call
-  '{"name":"registry__<op>","arguments":{"workspace_id":..,"path":{..},
-  "body":{..}}}'. Output exit 3 means the token
-  expired: no_mcp true, reason it. Never print a token or the owner's email.
+'{"name":"registry__<op>","arguments":{"workspace_id":..,"path":{..},
+  "body":{..}}}'. Output exit 3 means no login, an expired token or HTTP 401
+  or 403: no_mcp true, reason it. Never print a token or the owner's email.
+  The registry stores your text under the signed-in owner. So start each report
+  and each review note with "<owner>'s Agent", where <owner> is the output of
+  gh api user --jq .login, never an email. It fails: submit and review nothing.
   Any stop sets approved false and its reason. Go in order.
   1. registry__get_run and registry__get_flow for each run. Do each flow step
      for real against HEAD, never from memory, and keep real evidence per step.
@@ -39,8 +42,9 @@ export default function finish_run({ pr, head, runs }: Input) {
      decision "pass", and a note that names the run, only when every step
      passed on real evidence. A failed step: decision "block", approved false.
   5. Approved: post "🤖 FidesLayer act on <HEAD>: approved". Any other stop:
-     post "🤖 FidesLayer act on <HEAD>: blocked, <reason>", except for an
-     expired token or a failed MCP or network call: post nothing then.
+     post "🤖 FidesLayer act on <HEAD>: blocked, <reason> Run code: <run code>"
+     ($CLAUDE_CODE_SESSION_ID, else the UTC time), except for exit 3 or a
+     failed MCP or network call: post nothing then.
   Answer {"approved", "reason", "no_mcp", "no_flow"}. Approved is true only
   when step 4 passed every run; reason is "approved" then. no_flow is false.`;
 }

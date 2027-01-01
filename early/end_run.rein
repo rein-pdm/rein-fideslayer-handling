@@ -3,13 +3,18 @@ interface Input {
   pr: string;
   /** The head sha the Run was started for. */
   head: string;
+  /** How the Run ended: why it stopped, or the reason of its review. */
+  result: string;
 }
 
 /** The early Run stopped: free a head that has no result, and end. */
-export default function endRun({ pr, head }: Input) {
+export default function endRun({ pr, head, result }: Input) {
   return `Run the two lines below as one bash command.
   P=$(readlink -f ~/.config/rein/programs/npm/node_modules/fideslayer-handling)
   bash "$P/scripts/fideslayer-early.sh" end ${pr} ${head}
-  Then return: early FidesLayer Run of ${pr} ended. Release no claim: the
-  session that reviews the pull request holds it.`;
+  Then return: early FidesLayer Run of ${pr} ended: ${result}. Release no
+  claim: the session that reviews the pull request holds it.
+  If the command fails, return instead: the end mark of the early Run of ${pr}
+  failed: <last stderr line> Run code: <run code> ($CLAUDE_CODE_SESSION_ID,
+  else the UTC time). Run result: ${result}. Run the command again.`;
 }

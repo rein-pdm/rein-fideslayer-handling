@@ -18,37 +18,6 @@ rein start fideslayer-handling --input pr=<pr link> \
   applies.
 - `text`: for `not applicable`, the text of the validation check. `-` for `act`.
 
-## Result
-
-For step `act`: `{approved, reason, no_mcp, no_flow}`.
-
-- `approved`: the agent approved each run of the head.
-- `no_flow`: no flow fits the pull request. Call the entry with step
-  `not applicable` to record it.
-- `no_mcp`: the FidesLayer token expired during the run.
-- All false: blocked, and `reason` says why.
-
-For step `not applicable`: `{recorded, switched_off, reason}`. `recorded` is
-true when the pull request now has a not-applicable record. `switched_off` is
-true when the workspace's not-applicable setting is off.
-
-A pull request from a fork is blocked: no agent runs its code.
-
-## Parts for callers
-
-Callers can import only the entry, with its two steps: `act` and
-`not applicable`.
-
-- `early.rein`: the run that starts beside a review. Start it by its path.
-- `scripts/fideslayer-early.sh`: the early run's script.
-- `scripts/fideslayer-validation.sh <pr>`: the state of the `validation` check.
-
-## Check
-
-```sh
-sh .githooks/pre-push
-```
-
 ## License
 
 [PolyForm Shield 1.0.0](LICENSE).
