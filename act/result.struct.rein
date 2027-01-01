@@ -4,8 +4,10 @@ export default interface Acted {
   approved: boolean;
   /** Why it is blocked, or "approved". */
   reason: string;
-  /** Was the FidesLayer token expired, so the MCP could not be called? */
+  /** Could the MCP not be called: no login, an expired token or HTTP 401 or
+   * 403? */
   no_mcp: boolean;
-  /** Did no FidesLayer flow fit the pull request? True only for that reason. */
+  /** Did no FidesLayer flow fit the pull request? True only for that reason.
+   * Then call the entry with step "not applicable" to record it. */
   no_flow: boolean;
 }

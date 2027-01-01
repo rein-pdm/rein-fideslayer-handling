@@ -3,11 +3,13 @@
 #        fideslayer-early.sh end <pr-url | owner/repo#N> <head sha>
 # Decide if a FidesLayer Run starts now, beside the review. Print one JSON line
 # {"start": true|false, "head", "reason"}. It starts only when the head is not
-# in a fork, has a FidesLayer validation check that is not green, and
-# fideslayer-route.sh gives run. Then it posts the marker
+# in a fork, has a FidesLayer validation check that is not green (a running one
+# counts as not green), and fideslayer-route.sh gives run. Then it posts the marker
 # "🤖 FidesLayer act on <head>: started <time>" before it prints, so the merge
 # part sees the Run and creates no second one. Any error prints start false:
 # the review never depends on it.
+# Each posted comment ends with a line that names the agent. The marker stays
+# the first line, so its readers match it as before.
 # end: the Run stopped. A marker that still says started gets an ended line, so
 # a later run tries again. An approved or blocked marker stays.
 set -uo pipefail
@@ -29,9 +31,10 @@ if [[ "$mode" == end ]]; then
     ".[] | select(.user.login == \"$login\") | .body")" || exit 1
   mark="$(grep -F "🤖 FidesLayer act on $2" <<<"$bodies" | tail -n 1)"
   if [[ "$mark" == *": started "* ]]; then
+    actor="$(agent_actor)" || exit 1
     gh_retry pr comment "$pr_url" --body \
-      "🤖 FidesLayer act on $2: ended, no result. A later run tries again." \
-      >/dev/null || exit 1
+      "🤖 FidesLayer act on $2: ended, no result. A later run tries again.
+🤖 Written by $actor" >/dev/null || exit 1
     echo ended
   else
     echo kept
@@ -59,12 +62,14 @@ case "$state" in
   green) say false "the validation check is green" ;;
 esac
 
-route="$(bash "$D/fideslayer-route.sh" "$1")" ||
+route="$(bash "$D/fideslayer-route.sh" "$1" "$head_sha")" ||
   say false "the route script failed"
 [[ "$(jq -r .route <<<"$route")" == run ]] ||
   say false "$(jq -r .reason <<<"$route")"
 
+actor="$(agent_actor)" || say false "the owner name could not be read"
 gh_retry pr comment "$pr_url" --body \
-  "🤖 FidesLayer act on $head_sha: started $(date -u +%Y-%m-%dT%H:%M:%SZ)" >/dev/null ||
+  "🤖 FidesLayer act on $head_sha: started $(date -u +%Y-%m-%dT%H:%M:%SZ)
+🤖 Written by $actor" >/dev/null ||
   say false "the started marker could not be posted"
 say true "the Run starts beside the review"

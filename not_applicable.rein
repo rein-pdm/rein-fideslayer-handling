@@ -21,8 +21,10 @@ export default function not_applicable({ pr, head, text, before }: Input) {
   ~/.config/rein/programs/npm/node_modules/fideslayer-handling.
   Call the MCP only as bash "$P/scripts/lib/fideslayer-mcp.sh" tools/call
   '{"name":"registry__<op>","arguments":{"workspace_id":..,"path":{..},
-  "body":{..}}}'. Never print a token. Exit 3 means the token expired:
-  recorded false, switched_off false, reason it.
+  "body":{..}}}'. Never print a token. Client exit 3 or HTTP 403 is no
+  access: recorded false, switched_off false, reason the client's blocked
+  reason. A failed call's reason holds the client's last stderr line or the
+  error text, plus "Run code: <code>".
   1. Read the head sha: gh api repos/<owner>/<repo>/pulls/<number> --jq
      .head.sha. Call it HEAD. Read the numeric repository id: gh api
      repos/<owner>/<repo> --jq .id. HEAD not ${head}, and that is not -:
@@ -40,9 +42,12 @@ export default function not_applicable({ pr, head, text, before }: Input) {
 ${before}
   4. Call registry__record_not_applicable with path.system_id, workspace_id,
      and body {pr_number, head_sha: HEAD, reason: "no FidesLayer flow applies
-     to this pull request"}. When step 2 answered send_repository_id true,
-     add repository_id (a string) to the body. A failed call: recorded false,
-     switched_off false, reason "no flow applies: the record failed". Stop.
+     to this pull request (recorded by LOGIN's Agent)"}. First read LOGIN:
+     gh api user --jq .login. When step 2 answered send_repository_id true,
+     add repository_id (a string) to the body. A failed read or call: recorded
+     false, switched_off false, reason "no flow applies: the record failed:
+     <the client's last stderr line or the error text>. Run code: <code>".
+     Stop.
   5. Read the check once: bash "$P/scripts/fideslayer-validation.sh" ${pr}.
      Green: recorded true, reason "recorded not applicable". Else: recorded
      false, reason "no flow applies: the check is not green after the record".

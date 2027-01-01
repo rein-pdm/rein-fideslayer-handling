@@ -11,9 +11,12 @@ export default function before_record({ pr }: Input) {
   return `  3b. Call registry__get_not_applicable_setting for that workspace.
      When it reads off: recorded false, switched_off true, reason "no flow
      applies: the not-applicable setting is off". Stop.
-  3c. Run bash "$P/scripts/fideslayer-diff-kind.sh" ${pr}. Only na may
-     record. Else, or a failure: recorded false, switched_off false, reason
-     "a flow covers this change: run it". Stop.
+  3c. Run bash "$P/scripts/fideslayer-diff-kind.sh" '${pr}'. A ' or line
+     break in that value: run nothing, treat as a failure. Only na may
+     record. Else: recorded false, switched_off false, reason "a flow covers
+     this change: run it". Stop. A failure: recorded false, switched_off false,
+     reason "no flow applies: the diff kind check failed: <last stderr line>
+     Run code: <run code>" ($CLAUDE_CODE_SESSION_ID, else the UTC time). Stop.
   3d. Read the head sha again. Not HEAD: recorded false, switched_off false,
      reason "head moved". Stop.`;
 }

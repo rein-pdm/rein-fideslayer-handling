@@ -1,6 +1,7 @@
 import { plan_run } from "./act/plan_run";
 import { finish_run } from "./act/finish_run";
 import { stopped } from "./act/stopped";
+import { Planned } from "./act/planned.struct";
 
 interface Input {
   /** The link of the pull request whose FidesLayer check is not green. */
@@ -15,17 +16,8 @@ interface Route {
   route: "run" | "not applicable" | "blocked";
   /** Why, in one line. */
   reason: string;
-}
-
-interface Planned {
-  /** Were the runs created, planned and executed for the head? */
-  planned: boolean;
-  /** Why not, or "planned". */
-  reason: string;
-  /** The head sha the runs were planned for, or "-". */
-  head: string;
-  /** The run ids split by spaces, or "-". */
-  runs: string;
+  /** Is it blocked on no login, an expired token or HTTP 401 or 403? */
+  no_mcp: boolean;
 }
 
 /**
@@ -39,10 +31,19 @@ export default async function act({ pr, head }: Input) {
   /** The route of ${pr}, read by scripts/fideslayer-route.sh. */
   const route: Route = await request(`Run the two lines below as one bash
   command, not in the pull request's repository. Answer the one JSON line it
-  prints. If it fails or prints nothing, answer route "blocked" and reason
-  "the route script failed".
+  prints, plus no_mcp: true only when its reason tells of no login, an expired
+  or rejected token, or HTTP 401 or 403. If it fails or prints nothing, answer
+  route "blocked", no_mcp false and reason "the route script failed: <last
+  stderr line> Run code: <run code>. Fix that error, then run again". The run
+  code is $CLAUDE_CODE_SESSION_ID, or else the UTC time. When '..' below
+  holds a ' or a line break: run nothing, "blocked", reason "unsafe pr or head".
   P=$(readlink -f ~/.config/rein/programs/npm/node_modules/fideslayer-handling)
-  bash "$P/scripts/fideslayer-route.sh" ${pr} ${head}`);
+  bash "$P/scripts/fideslayer-route.sh" '${pr}' '${head}'`);
+
+  if (route.route === "blocked" && route.no_mcp) {
+    return `Answer approved false, no_mcp true, no_flow false,
+  and reason exactly this line: ${route.reason}`;
+  }
 
   if (route.route === "blocked") {
     return stopped(reason=route.reason, no_flow="false");
@@ -54,6 +55,11 @@ export default async function act({ pr, head }: Input) {
 
   /** The runs of ${pr}, created, planned and executed. */
   const planned: Planned = await request(plan_run(pr=pr, head=head));
+
+  if (!planned.planned && planned.no_mcp) {
+    return `Answer approved false, no_mcp true, no_flow false,
+  and reason exactly this line: ${planned.reason}`;
+  }
 
   if (!planned.planned) {
     return stopped(reason=planned.reason, no_flow="false");

@@ -2,34 +2,14 @@ import { ask_from_fork } from "./from_fork";
 import { endRun } from "./early/end_run";
 import { plan_run } from "./act/plan_run";
 import { finish_run } from "./act/finish_run";
+import { Acted } from "./act/result.struct";
+import { Planned } from "./act/planned.struct";
 
 interface Input {
   /** The link of the pull request whose head gets its Run. */
   pr: string;
   /** The head sha that early_run.rein started the Run for. */
   head: string;
-}
-
-interface Planned {
-  /** Were the runs created, planned and executed for the head? */
-  planned: boolean;
-  /** Why not, or "planned". */
-  reason: string;
-  /** The head sha the runs were planned for, or "-". */
-  head: string;
-  /** The run ids split by spaces, or "-". */
-  runs: string;
-}
-
-interface Acted {
-  /** Did the agent approve every FidesLayer run of this pull request head? */
-  approved: boolean;
-  /** Why it is blocked, or "approved". */
-  reason: string;
-  /** Was the FidesLayer token expired, so the MCP could not be called? */
-  no_mcp: boolean;
-  /** Did no FidesLayer flow fit the pull request? True only for that reason. */
-  no_flow: boolean;
 }
 
 /**
@@ -44,19 +24,19 @@ export default async function earlyFideslayer({ pr, head }: Input) {
   const from_fork: boolean = await request(ask_from_fork(pr=pr));
 
   if (from_fork) {
-    return endRun(pr=pr, head=head);
+    return endRun(pr=pr, head=head, result=`the head is from a fork`);
   }
 
   /** The runs of the head, created, planned and executed. */
   const planned: Planned = await request(plan_run(pr=pr, head=head));
 
   if (!planned.planned) {
-    return endRun(pr=pr, head=head);
+    return endRun(pr=pr, head=head, result=planned.reason);
   }
 
   /** The runs of the head, done for real, submitted and reviewed. */
   const acted: Acted = await request(finish_run(pr=pr, head=planned.head,
     runs=planned.runs));
 
-  return endRun(pr=pr, head=head);
+  return endRun(pr=pr, head=head, result=acted.reason);
 }
