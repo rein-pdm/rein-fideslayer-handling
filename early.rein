@@ -48,7 +48,7 @@ export default async function earlyFideslayer({ pr, head }: Input) {
   }
 
   /** The runs of the head, created, planned and executed. */
-  const planned: Planned = await request(plan_run(pr=pr, head=`-`));
+  const planned: Planned = await request(plan_run(pr=pr, head=head));
 
   if (!planned.planned) {
     return endRun(pr=pr, head=head);
