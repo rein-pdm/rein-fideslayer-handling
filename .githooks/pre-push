@@ -1,0 +1,12 @@
+#!/bin/sh
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX
+run_code=${CLAUDE_CODE_SESSION_ID:-$(date -u +%Y%m%dT%H%M%SZ)}
+fail() { echo "pre-push: $1 Run code: $run_code" >&2; exit 1; }
+command -v rein >/dev/null || fail "rein not found; install it to push."
+export GH_RETRY_SLEEP=0 GH_RETRY_RATE_SLEEP=0
+rein check . || fail "rein check failed; fix the errors above."
+for t in scripts/test/test-*.sh; do
+  # A pattern that matches no file stays as it is.
+  [ -e "$t" ] || continue
+  "$t" || fail "test $t failed."
+done
