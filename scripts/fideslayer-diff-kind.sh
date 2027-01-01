@@ -17,7 +17,12 @@ files="$(gh api --paginate "repos/$owner/$repo/pulls/$number/files" \
 # The files API stops at 3000 files: a short list must not decide.
 total="$(gh api "repos/$owner/$repo/pulls/$number" --jq .changed_files)"
 if (( $(grep -c . <<<"$files") < total )); then
-  echo "the file list is shorter than changed_files ($total)" >&2
+  if (( total > 3000 )); then
+    echo "the pull request has more than 3000 changed files, so this script cannot classify them: run a FidesLayer flow" >&2
+  else
+    # Under the API limit: the head changed between the two reads.
+    echo "the list of changed files is incomplete: run this check again" >&2
+  fi
   exit 1
 fi
 files="$(tr '\t' '\n' <<<"$files")"

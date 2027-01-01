@@ -23,6 +23,7 @@ if ! parse_pr_ref "${1:-}"; then
   exit 2
 fi
 full="$owner/$repo"
+run_code="${CLAUDE_CODE_SESSION_ID:-$(date -u +%Y%m%dT%H%M%SZ)}"
 many=false
 repository_id=-
 say() { # say <state> <reason> [system] [workspace]
@@ -35,7 +36,7 @@ repository_id="$(gh api "repos/$full" --jq .id)" ||
   { repository_id=-; say blocked "the repository id could not be read"; }
 
 # The cause of a failed call: a file, because call runs in subshells.
-why="$(mktemp)" || say blocked "mktemp failed. Check TMPDIR and free disk space"
+why="$(mktemp)" || say blocked "mktemp failed. Check TMPDIR and free disk space. Run code: $run_code"
 trap 'rm -f "$why"' EXIT
 # mcp <method> <params>: print the helper's reply; on failure print the cause.
 mcp() {
@@ -64,12 +65,12 @@ call() {
     "$(jq -nc --arg n "$1" --argjson a "$2" '{name:$n,arguments:$a}')")" ||
     { printf '%s\n' "$out" >"$why"; return 1; }
   text="$(jq -r '.result.content[0].text // empty' <<<"$out")" ||
-    { echo "$1: the reply could not be read" >"$why"; return 1; }
+    { echo "$1: the reply could not be read. Run code: $run_code" >"$why"; return 1; }
   if [[ "$(jq -r '.result.isError // false' <<<"$out")" == true ]]; then
     case "$text" in
       *"HTTP 404"*) return 4 ;;
       *"HTTP 409"*) return 5 ;;
-      *) echo "$1 failed: ${text:0:200}" >"$why"; return 1 ;;
+      *) echo "$1 failed: ${text:0:200}. Run code: $run_code" >"$why"; return 1 ;;
     esac
   fi
   printf '%s\n' "$text"

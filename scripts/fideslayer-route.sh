@@ -9,7 +9,8 @@
 #                   in progress), every FidesLayer token is expired, the MCP
 #                   fails, or the MCP has no registry__set_run_plan
 #                   (fideslayer/registry#662): a run could not pass, so none is
-#                   created. A later run tries again when the cause is gone.
+#                   created. A later run tries again when the cause is gone. An
+#                   earlier "MCP not connected" marker does not block.
 #   not applicable  the diff is CI workflows, docs or tests only.
 #   run             the agent creates, plans, executes, submits and reviews a run.
 # It never creates a run itself. Any unexpected failure prints blocked.
@@ -41,8 +42,11 @@ bodies="$(gh api --paginate "repos/$repo/issues/$number/comments" --jq \
 mark="$(printf '%s\n' "$bodies" | grep -F "🤖 FidesLayer act on $head_sha" |
   tail -n 1)"
 if [[ "$mark" == *": blocked, "* ]]; then
-  say blocked "${mark#*: blocked, }"
-  exit 0
+  # Issue 613: a no-MCP marker does not block; the MCP is checked again below.
+  if [[ "$mark" != *": blocked, FidesLayer MCP not connected" ]]; then
+    say blocked "${mark#*: blocked, }"
+    exit 0
+  fi
 elif [[ "$mark" == *": started "* ]]; then
   # The early Run beside the review (fideslayer-early.sh). After 2 hours with no
   # result its session is dead, so the route goes on.
