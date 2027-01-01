@@ -31,9 +31,9 @@ export default function plan_run({ pr, head }: Input) {
      id: gh api repos/<owner>/<repo> --jq .id. Changed files: gh api --paginate
      repos/<owner>/<repo>/pulls/<number>/files --jq '.[].filename'. HEAD not
      ${head}, and that is not -: "head moved".
-  2. bash "$P/scripts/fideslayer-system.sh" ${pr} (Bash timeout 600000). state
-     found: use its system_id and workspace_id. Else post nothing; its reason.
-     Never create a System or link a repository.
+  2. bash "$P/scripts/fideslayer-system.sh" '${pr}' (Bash timeout 600000; a ' or
+     line break in it: run and post nothing, stop). state found: use its ids.
+     Else post nothing; its reason. Never create a System or link a repository.
   3. registry__list_flows, then registry__get_flow. A System holds flows of many
      repositories: run and wait only for those whose name, tags or instructions
      fit this repository. Group every changed file into an area: kind (code,

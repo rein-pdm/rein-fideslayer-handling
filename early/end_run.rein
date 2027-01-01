@@ -16,8 +16,10 @@ interface Input {
  */
 export default function endRun({ pr, head, result }: Input) {
   return `Run the two lines below as one bash command.
+  When a value in single quotes holds a ' or a line break, run nothing and
+  return: the end mark of the early Run failed: unsafe pr or head value.
   P=$(readlink -f ~/.config/rein/programs/npm/node_modules/fideslayer-handling)
-  bash "$P/scripts/fideslayer-early.sh" end ${pr} ${head}
+  bash "$P/scripts/fideslayer-early.sh" end '${pr}' '${head}'
   Then return: early FidesLayer Run of ${pr} ended: ${result}. Release no
   claim: the session that reviews the pull request holds it.
   If the command fails, return instead: the end mark of the early Run of ${pr}

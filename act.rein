@@ -35,9 +35,10 @@ export default async function act({ pr, head }: Input) {
   or rejected token, or HTTP 401 or 403. If it fails or prints nothing, answer
   route "blocked", no_mcp false and reason "the route script failed: <last
   stderr line> Run code: <run code>. Fix that error, then run again". The run
-  code is $CLAUDE_CODE_SESSION_ID, or else the UTC time.
+  code is $CLAUDE_CODE_SESSION_ID, or else the UTC time. When '..' below
+  holds a ' or a line break: run nothing, "blocked", reason "unsafe pr or head".
   P=$(readlink -f ~/.config/rein/programs/npm/node_modules/fideslayer-handling)
-  bash "$P/scripts/fideslayer-route.sh" ${pr} ${head}`);
+  bash "$P/scripts/fideslayer-route.sh" '${pr}' '${head}'`);
 
   if (route.route === "blocked" && route.no_mcp) {
     return `Answer approved false, no_mcp true, no_flow false,

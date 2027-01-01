@@ -22,8 +22,8 @@ export default function finish_run({ pr, head, runs }: Input) {
   or 403: no_mcp true, reason it. Never print a token or the owner's email.
   The registry stores your text under the signed-in owner. So start each report,
   report answer, step note and review note with "<owner>'s Agent: ", <owner>
-  from gh api user --jq .login, never an email. It fails: submit and review
-  nothing.
+  from gh api user --jq .login, never an email. It fails: send and post nothing,
+  stop, reason "gh api user --jq .login failed: <first error line>".
   Any stop sets approved false and its reason, ended with
   " Run code: <run code>" ($CLAUDE_CODE_SESSION_ID, else the UTC time).
   Go in order.
