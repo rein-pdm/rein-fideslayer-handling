@@ -1,12 +1,20 @@
 #!/bin/sh
-# Check fideslayer-mcp.sh with a fake curl: exit codes and the failure messages.
+# Check fideslayer-mcp.sh with a fake curl: exit codes, the failure messages, and
+# that the token never shows in the output.
 cd "$(dirname "$0")/../.." || exit 1
+. scripts/lib/fideslayer-contract.sh
+ok=$FIDESLAYER_EXIT_OK failed=$FIDESLAYER_EXIT_FAILED
+usage=$FIDESLAYER_EXIT_USAGE noaccess=$FIDESLAYER_EXIT_NO_ACCESS
+blocked=$FIDESLAYER_BLOCKED_PREFIX
+secret=SECRET-123
 fail=0
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$tmp/bin" "$tmp/home/.claude-a"
+mkdir -p "$tmp/bin" "$tmp/home/.claude-a" "$tmp/home/.claude-b"
 cat >"$tmp/bin/curl" <<'EOF2'
 #!/bin/sh
+echo >>"$FIDESLAYER_HOME/curl-ran"
+[ -z "${FAKE_CURL_EXIT:-}" ] || exit "$FAKE_CURL_EXIT"
 out= prev= step=other
 for a in "$@"; do
   [ "$prev" = -o ] && out=$a
@@ -24,39 +32,74 @@ fi
 EOF2
 chmod +x "$tmp/bin/curl"
 cred() { # cred <expiresAt>
-  printf '{"mcpOAuth":{"fideslayer|a":{"accessToken":"tok","expiresAt":%s}}}' "$1" \
+  printf '{"mcpOAuth":{"fideslayer|a":{"accessToken":"%s","expiresAt":%s}}}' "$secret" "$1" \
     >"$tmp/home/.claude-a/.credentials.json"
 }
 # t <name> <exit code> <text in stdout+stderr> [VAR=value...]
 t() {
   name=$1 want=$2 text=$3
   shift 3
-  got=$(env PATH="$tmp/bin:$PATH" FIDESLAYER_HOME="$tmp/home" CLAUDE_CODE_SESSION_ID=run-1 \
-    "$@" bash scripts/lib/fideslayer-mcp.sh tools/list '{}' 2>&1)
+  out=$(env PATH="$tmp/bin:$PATH" HOME="$tmp/home" FIDESLAYER_HOME="$tmp/home" \
+    CLAUDE_CODE_SESSION_ID=run-1 "$@" \
+    bash scripts/lib/fideslayer-mcp.sh tools/list "${PARAMS:-{\}}" 2>"$tmp/err")
   rc=$?
-  case "$rc $got" in
-    "$want "*"$text"*) echo "ok   $name" ;;
-    *) echo "FAIL $name: rc=$rc out=$got"; fail=1 ;;
+  got="$out
+$(cat "$tmp/err")"
+  bad=
+  case "$rc $got" in "$want "*"$text"*) ;; *) bad=1 ;; esac
+  case "$got" in *"$secret"*) bad=1 got="the token is in the output" ;; esac
+  # NO_ACCESS, and only it, starts stdout with the blocked prefix.
+  case "$out" in
+    "$blocked"*) [ "$rc" = "$noaccess" ] || bad=1 ;;
+    *) [ "$rc" != "$noaccess" ] || bad=1 ;;
   esac
+  if [ -z "$bad" ]; then echo "ok   $name"; else
+    echo "FAIL $name: rc=$rc out=$got"
+    fail=1
+  fi
 }
 
-t "no login" 3 'blocked: no FidesLayer login exists'
+t "no login" "$noaccess" "${blocked}no FidesLayer login exists. Sign in:"
+PARAMS='{bad' t "bad params, before the token read" "$usage" 'not valid JSON'
 cred 1
-t "expired token" 3 'blocked: FidesLayer token expired'
+t "expired token" "$noaccess" "${blocked}FidesLayer token expired. Sign in:"
+cred 1e30
+t "unusable expiresAt is reported" "$noaccess" 'its expiresAt is not a usable number'
 cred 9.9e12
-t "non-integer expiresAt is live" 0 '{"result":{}}'
-t "401 blocks, with a run code" 3 'login fideslayer` Run code: run-1' FAKE_CODE=401
-t "401 on initialize" 3 'blocked:' FAKE_INIT_CODE=401
-t "403 fails" 1 'has access' FAKE_CODE=403
-t "initialize JSON-RPC error" 1 'initialize returned a JSON-RPC error -1: boom' \
+rm -f "$tmp/home/curl-ran"
+PARAMS='{bad' t "bad params" "$usage" 'not valid JSON'
+[ ! -e "$tmp/home/curl-ran" ] || {
+  echo "FAIL bad params reached the server"
+  fail=1
+}
+t "non-integer expiresAt is live" "$ok" '{"result":{}}'
+t "401 blocks, with a run code" "$noaccess" \
+  "${blocked}FidesLayer rejected the token (HTTP 401). Sign in: run \`claude mcp login fideslayer\`, then run again. Run code: run-1" FAKE_CODE=401
+t "401 on initialize" "$noaccess" 'rejected the token' FAKE_INIT_CODE=401
+t "403 is no access" "$noaccess" "${blocked}FidesLayer denied access (HTTP 403)." FAKE_CODE=403
+t "400 names the params" "$failed" 'Check the method and params' FAKE_CODE=400
+t "422 names the params" "$failed" 'Check the method and params' FAKE_CODE=422
+t "404 names the URL" "$failed" 'Check the MCP URL' FAKE_CODE=404
+t "429 says to wait" "$failed" 'Wait, then run again' FAKE_CODE=429
+t "409" "$failed" 'Read the reply' FAKE_CODE=409
+t "5xx fails" "$failed" 'The server failed' FAKE_CODE=503
+t "curl failure" "$failed" 'curl exit 7' FAKE_CURL_EXIT=7
+t "2xx with no result" "$failed" 'not a JSON-RPC response with a result' FAKE_REPLY='{"id":2}'
+t "initialize JSON-RPC error" "$failed" 'initialize returned a JSON-RPC error -1: boom' \
   FAKE_INIT='{"error":{"code":-1,"message":"boom"}}'
-t "method JSON-RPC error" 1 'tools/list returned a JSON-RPC error -2: nope' \
+t "method JSON-RPC error" "$failed" 'tools/list returned a JSON-RPC error -2: nope' \
   FAKE_REPLY='{"error":{"code":-2,"message":"nope"}}'
 printf '#!/bin/sh\nexit 1\n' >"$tmp/bin/chmod"
 chmod +x "$tmp/bin/chmod"
-t "unguarded failure has a run code" 1 'stopped unexpectedly (exit 1). Fix'
+t "unguarded failure has a run code" "$failed" 'stopped unexpectedly (exit 1). Fix'
 rm "$tmp/bin/chmod"
 cred '"soon"'
-t "bad expiresAt is reported" 1 'could not read or parse'
+t "bad expiresAt is reported" "$failed" 'could not read or parse'
+: >"$tmp/home/.claude-a/.credentials.json"
+t "empty credentials file" "$failed" 'could not read or parse'
+cred 9.9e12
+chmod 000 "$tmp/home/.claude-a/.credentials.json"
+# root reads a mode-000 file, so the case cannot run as root.
+[ "$(id -u)" = 0 ] || t "unreadable credentials file" "$failed" 'no permission to read'
 
 exit $fail

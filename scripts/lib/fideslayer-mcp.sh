@@ -6,10 +6,11 @@
 # expiresAt out of every ~/.claude*/.credentials.json (key fideslayer|...). The
 # token goes only into a mode-600 header file, which is deleted at exit; it is
 # never printed and never in a command line. A Mcp-Session-Id is kept when sent.
-# Exit 0: the reply is on stdout. Exit 3: there is no login, every token is
-# expired, or the server answers 401; stdout has the blocked reason. Exit 2: bad
-# arguments. Exit 1: another failure; after a JSON-RPC error from <method>, stdout
-# also has the reply. Each failure says why on stderr, with a run code.
+# The exit codes and the blocked prefix are in fideslayer-contract.sh. Exit 0: the
+# reply is on stdout. NO_ACCESS: there is no login, every token is expired, or the
+# server answers 401 or 403; stdout has the blocked reason. USAGE: bad arguments.
+# FAILED: another failure; after a JSON-RPC error from <method>, stdout also has
+# the reply. Each failure says why on stderr, with a run code.
 set -euo pipefail
 umask 077
 
@@ -31,20 +32,29 @@ on_exit() {
     warn "stopped unexpectedly (exit $rc). Fix the error above, check if the action took effect, then run again."
 }
 trap on_exit EXIT
+# shellcheck source=fideslayer-contract.sh
+. "$(dirname "${BASH_SOURCE[0]}")/fideslayer-contract.sh"
 
 method="${1:-}"
 params="${2:-}"
 if [[ -z "$method" || -z "$params" ]]; then
-  fail 2 "usage: fideslayer-mcp.sh <method> '<params json>'."
+  fail "$FIDESLAYER_EXIT_USAGE" "usage: fideslayer-mcp.sh <method> '<params json>'."
 fi
 
-command -v jq >/dev/null || fail 1 "jq is not installed. Install jq, then run again."
+command -v jq >/dev/null || fail "$FIDESLAYER_EXIT_FAILED" "jq is not installed. Install jq, then run again."
+body="$(jq -nc --arg m "$method" --argjson p "$params" \
+  '{jsonrpc: "2.0", id: 2, method: $m, params: $p}' 2>/dev/null)" ||
+  fail "$FIDESLAYER_EXIT_USAGE" "the params argument is not valid JSON. Pass one JSON value, for example '{}', then run again."
 [[ -n "${FIDESLAYER_HOME:-${HOME:-}}" ]] ||
-  fail 1 "HOME is not set. Set HOME to the directory that holds .claude*, then run again."
+  fail "$FIDESLAYER_EXIT_FAILED" "HOME is not set. Set HOME to the directory that holds .claude*, then run again."
 
 url=https://mcp.fideslayer.com/mcp
-login="owner signs in once with \`claude mcp login fideslayer\`"
-expired="blocked: FidesLayer token expired; $login Run code: $run_code"
+login="claude mcp login fideslayer"
+hint="Sign in: run \`$login\`, then run again."
+blocked() { # blocked <reason> <stderr line>: the full reason goes to stdout only
+  echo "$FIDESLAYER_BLOCKED_PREFIX$1 Run code: $run_code"
+  fail "$FIDESLAYER_EXIT_NO_ACCESS" "$2"
+}
 
 # The token with the latest expiresAt that has not run out yet, else empty. Each
 # file is read alone: one unreadable file never hides another file's token.
@@ -67,32 +77,32 @@ for f in "${FIDESLAYER_HOME:-$HOME}"/.claude*/.credentials.json; do
     | {at: .value.accessToken, exp: (.value.expiresAt // 0 | tonumber | floor)}]
     | max_by(.exp) // empty | [.exp, .at] | @tsv' "$f" 2>/dev/null)" || {
     # jq's own text is dropped: it can quote the file, which holds tokens.
-    warn "could not read or parse $f (jq exit $?). Repair the file or sign in again."
+    warn "could not read or parse $f (jq exit $?). Repair the file. $hint"
     broken+=" $f"
     continue
   }
   [[ -n "$line" ]] || continue
   exp="${line%%$'\t'*}"
-  if [[ "$exp" =~ ^[0-9]+$ ]] && ((exp > best_exp)); then
+  if [[ ! "$exp" =~ ^[0-9]+$ ]]; then
+    warn "skipped the token in $f: its expiresAt is not a usable number. $hint"
+  elif ((exp > best_exp)); then
     best_exp=$exp
     best="${line#*$'\t'}"
   fi
 done
 # A broken file can hold the only live token, so it is not "expired".
 if [[ -n "$broken" ]] && ((best_exp <= now_ms)); then
-  fail 1 "no unexpired token found, and these credentials files could not be read or parsed:$broken. Repair them, or run \`claude mcp login fideslayer\`, then run again."
+  fail "$FIDESLAYER_EXIT_FAILED" "no unexpired token found, and these credentials files could not be read or parsed:$broken. Repair them. $hint"
 fi
 if [[ -z "$best" ]]; then
-  echo "blocked: no FidesLayer login exists; $login Run code: $run_code"
-  fail 3 "no FidesLayer login in any credentials file; $login"
+  blocked "no FidesLayer login exists. $hint" "no FidesLayer login in any credentials file."
 fi
 if ((best_exp <= now_ms)); then
-  echo "$expired"
-  fail 3 "no unexpired FidesLayer token in any credentials file; $login"
+  blocked "FidesLayer token expired. $hint" "no unexpired FidesLayer token in any credentials file."
 fi
 
 tmp="$(mktemp -d)" ||
-  fail 1 "mktemp could not make a temp directory. Check TMPDIR and free disk space, then run again."
+  fail "$FIDESLAYER_EXIT_FAILED" "mktemp could not make a temp directory. Check TMPDIR and free disk space, then run again."
 printf 'Authorization: Bearer %s\n' "$best" >"$tmp/auth"
 chmod 600 "$tmp/auth"
 unset best
@@ -111,7 +121,7 @@ send() {
   # curl may leave the file alone on an empty body, so empty it first.
   : >"$tmp/reply"
   code="$(post "$@" -o "$tmp/reply" -w '%{http_code}')" ||
-    fail 1 "$step: the request did not complete (curl exit $?). Check the network and if the action took effect, then run again."
+    fail "$FIDESLAYER_EXIT_FAILED" "$step: the request did not complete (curl exit $?). Check the network and if the action took effect, then run again."
 }
 read_reply() { # sets $out: the reply without the SSE framing
   out="$(sed 's/^data: *//' "$tmp/reply" | { grep -v -e '^event:' -e '^$' -e '^:' -e '^id:' -e '^retry:' || true; })"
@@ -124,23 +134,22 @@ detail() { # the error code and message of $out, else its text; at most 200 char
   d="${d//$'\n'/ }"
   printf '%s' "${d:0:200}"
 }
-# A 401 is an expired token (exit 3); any other HTTP error, 403 too, is a failed
-# call (exit 1).
+# A 401 or 403 is no access; any other HTTP error is a failed call.
 check() { # check <step>
   [[ "$code" =~ ^2 ]] && return
   read_reply
   local why next
   why="$1 failed (HTTP $code). Reply: $(detail)"
   case "$code" in
-    401)
-      echo "$expired"
-      fail 3 "$why. Next: $login"
-      ;;
-    403) next="Check that the signed-in account has access, or sign in again: \`claude mcp login fideslayer\`." ;;
-    5*) next="The server failed. Wait, check if the action took effect, then run again." ;;
-    *) next="Check the method and params, then run again." ;;
+    401) blocked "FidesLayer rejected the token (HTTP 401). $hint" "$why" ;;
+    403) blocked "FidesLayer denied access (HTTP 403). Check that the signed-in account has access. $hint" "$why" ;;
+    400 | 422) next="Check the method and params, then run again." ;;
+    404) next="Check the MCP URL $url, then run again." ;;
+    429) next="The server limits the request rate. Wait, then run again." ;;
+    408 | 5*) next="The server failed or timed out. Wait, check if the action took effect, then run again." ;;
+    *) next="Read the reply, check if the action took effect, then run again." ;;
   esac
-  fail 1 "$why. $next"
+  fail "$FIDESLAYER_EXIT_FAILED" "$why. $next"
 }
 expect_result() { # expect_result <step>: sets $out; fails when it holds no result
   local kind
@@ -153,9 +162,9 @@ expect_result() { # expect_result <step>: sets $out; fails when it holds no resu
     error)
       # Callers read the error reply of their own method on stdout.
       [[ "$1" == initialize ]] || printf '%s\n' "$out"
-      fail 1 "$1 returned a JSON-RPC error $(detail). Fix the cause, then run the call again."
+      fail "$FIDESLAYER_EXIT_FAILED" "$1 returned a JSON-RPC error $(detail). Fix the cause, then run the call again."
       ;;
-    *) fail 1 "$1: the HTTP $code reply is empty or is not a JSON-RPC response with a result. Reply: $(detail). Check if the action took effect, then run again." ;;
+    *) fail "$FIDESLAYER_EXIT_FAILED" "$1: the HTTP $code reply is empty or is not a JSON-RPC response with a result. Reply: $(detail). Check if the action took effect, then run again." ;;
   esac
 }
 
@@ -163,7 +172,7 @@ send initialize '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protoc
   -D "$tmp/head"
 check initialize
 [[ "$code" == 200 ]] ||
-  fail 1 "initialize failed (HTTP $code). The server did not open a session. Wait, then run again."
+  fail "$FIDESLAYER_EXIT_FAILED" "initialize failed (HTTP $code). The server did not open a session. Wait, then run again."
 expect_result initialize
 sid="$(tr -d '\r' <"$tmp/head" | awk -F': ' 'tolower($1)=="mcp-session-id"{print $2}')"
 # A stateless server sends no session id: then none is sent back.
@@ -173,9 +182,6 @@ sess=()
 # A notification has no reply: a 202 with an empty body is fine.
 send notifications/initialized '{"jsonrpc":"2.0","method":"notifications/initialized"}' ${sess[@]+"${sess[@]}"}
 check notifications/initialized
-body="$(jq -nc --arg m "$method" --argjson p "$params" \
-  '{jsonrpc: "2.0", id: 2, method: $m, params: $p}' 2>/dev/null)" ||
-  fail 2 "the params argument is not valid JSON. Pass one JSON value, for example '{}', then run again."
 send "$method" "$body" ${sess[@]+"${sess[@]}"}
 check "$method"
 expect_result "$method"
